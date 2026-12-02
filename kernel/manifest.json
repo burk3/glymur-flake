@@ -77,7 +77,7 @@
   "0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2": {
     "author": "Jesse Casco <jesse.casco@gmail.com>",
     "commit": null,
-    "input": "patches/rc5-20261013/0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2.patch",
+    "file": "0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2.patch",
     "kconfig": [],
     "kind": "local",
     "license": "GPL-2.0-only",
@@ -85,7 +85,7 @@
     "notForUpstream": true,
     "ownerSignoff": false,
     "status": "local",
-    "subject": "[PATCH 04/24] HID: asus: complete the feature set for the Zenbook I2C",
+    "subject": "[PATCH] NOT-FOR-UPSTREAM: HID: asus: complete the feature set for the",
     "url": null,
     "via": "fixitfoundry"
   },
@@ -137,7 +137,7 @@
   "0006-usb-dwc3-qcom-Add-support-to-skip-phy-management-by-USB-core": {
     "author": "Krishna Kurapati <krishna.kurapati@oss.qualcomm.com>",
     "commit": null,
-    "input": "patches/qcom-glymur-bridge-20261018/0006-usb-dwc3-qcom-Add-support-to-skip-phy-management-by-USB-core.patch",
+    "file": "0006-usb-dwc3-qcom-Add-support-to-skip-phy-management-by-USB-core.patch",
     "kconfig": [],
     "kind": "upstream-posting",
     "license": "GPL-2.0-only",
@@ -2285,21 +2285,6 @@
     "ownerSignoff": false,
     "status": "local",
     "subject": "[PATCH] NOT-FOR-UPSTREAM: rtc: qcom-glink: use the SoCCP GIO time interface",
-    "url": null,
-    "via": null
-  },
-  "soundwire-qcom-disable-irq-before-gating-clock-v2": {
-    "author": "Oleg Keri <okerixx@gmail.com>",
-    "commit": null,
-    "file": "soundwire-qcom-disable-irq-before-gating-clock-v2-a16-backport.patch",
-    "kconfig": [],
-    "kind": "upstream-posting",
-    "license": "GPL-2.0-only",
-    "messageId": "<20261009082639.22662-1-okerixx@gmail.com>",
-    "notForUpstream": false,
-    "ownerSignoff": false,
-    "status": "pending",
-    "subject": "[PATCH v2] soundwire: qcom: disable the interrupt before gating the",
     "url": null,
     "via": null
   },

@@ -115,7 +115,6 @@ that repository, not copied here.
 | `pm8010-v3-5` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |
 | `pm8010-v3-6` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |
 | `pm8010-v3-7` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |
-| `soundwire-qcom-disable-irq-before-gating-clock-v2` | upstream-posting, pending | <20261009082639.22662-1-okerixx@gmail.com> |
 | `soundwire-qcom-system-sleep-v1-1` | upstream-posting, pending | (source to be filled in) |
 
 ## Local (68)

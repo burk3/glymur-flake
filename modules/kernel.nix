@@ -164,7 +164,7 @@ in
     };
     variant = lib.mkOption {
       type = lib.types.enum (lib.attrNames variants);
-      default = "a16-7.4rc3-jack";
+      default = "a16-7.4rc5-jack";
       description = "Which patch queue in kernel/variants/ to build.";
     };
     config = lib.mkOption {
