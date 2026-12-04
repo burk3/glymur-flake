@@ -14,9 +14,17 @@ let
   em = cfg.irEmitter;
   emitterOn = em.enable && emitter.led != null;
   emitterBrightness = em.torchMicroamp * 255 / emitter.torchMaxMicroamp;
-  emitterOff = pkgs.writeShellScript "a16-ir-emitter-off" ''
-    echo 0 > '/sys/class/leds/${emitter.led}/brightness' || true
-  '';
+  # With irEmitter.v4l2Flash the bridge drives the V4L2 flash sub-device:
+  # clear its cached torch mode first (the next open would re-apply it),
+  # then the LED class as before.
+  emitterOff = pkgs.writeShellScript "a16-ir-emitter-off" (
+    lib.optionalString emitter.v4l2Flash ''
+      ${lib.getExe bridge} emitter-off --flash auto || true
+    ''
+    + ''
+      echo 0 > '/sys/class/leds/${emitter.led}/brightness' || true
+    ''
+  );
   triggerRule = {
     control = "optional";
     modulePath = "${config.security.pam.package}/lib/security/pam_exec.so";
@@ -202,7 +210,7 @@ in
             "--loopback ${loopback}"
           ]
           ++ lib.optionals emitterOn [
-            "--emitter-led ${emitter.led}"
+            (if emitter.v4l2Flash then "--emitter-flash auto" else "--emitter-led ${emitter.led}")
             "--emitter-brightness ${toString emitterBrightness}"
             "--emitter-seconds ${toString em.maxSeconds}"
           ]
