@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:31:40 -0800
+Subject: [PATCH 08/10] ipa: softisp: Add an HM1092 tuning file
+
+The HM1092 is a monochrome IR sensor lit by an IR flood emitter next to
+it: a face close to the emitter is much brighter than the background.
+Mean-luminance AGC alone exposes for the dark background and clips the
+face, so add an upper constraint that keeps the brightest 1.5% of the
+image at or below 0.85, next to the default lower constraint (the
+brightest 2% at least 0.5). This matches what the A16's userspace IR
+bridge found workable. No AWB or CCM: the sensor is monochrome.
+
+The values are a starting point, to be tuned on the hardware in a dark
+room with the emitter and in bright light.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ipa/softisp/data/hm1092.yaml | 24 ++++++++++++++++++++++++
+ src/ipa/softisp/data/meson.build |  1 +
+ 2 files changed, 25 insertions(+)
+ create mode 100644 src/ipa/softisp/data/hm1092.yaml
+
+diff --git a/src/ipa/softisp/data/hm1092.yaml b/src/ipa/softisp/data/hm1092.yaml
+new file mode 100644
+index 00000000..753d3d7f
+--- /dev/null
++++ b/src/ipa/softisp/data/hm1092.yaml
+@@ -0,0 +1,24 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++# Himax HM1092, a monochrome near-infrared sensor, typically lit by an IR
++# flood emitter next to it. A face close to the emitter is much brighter
++# than the background, so the upper constraint keeps the brightest pixels
++# from clipping instead of exposing for the dark background.
++version: 1
++algorithms:
++  - BlackLevel:
++  - Adjust:
++  - Agc:
++      relativeLuminanceTarget: 0.2
++      AeConstraintMode:
++        Normal:
++          lower:
++            qLo: 0.98
++            qHi: 1.0
++            yTarget: 0.5
++          upper:
++            qLo: 0.985
++            qHi: 1.0
++            yTarget: 0.85
++...
+diff --git a/src/ipa/softisp/data/meson.build b/src/ipa/softisp/data/meson.build
+index fd9aa0fa..387678c0 100644
+--- a/src/ipa/softisp/data/meson.build
++++ b/src/ipa/softisp/data/meson.build
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ conf_files = files([
++    'hm1092.yaml',
+     'uncalibrated.yaml',
+ ])
+ 

@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:31:40 -0800
+Subject: [PATCH 09/10] pipeline: simple: Apply manual exposure and gain to
+ raw-only streams
+
+With the soft ISP present, the simple pipeline advertises the IPA's
+ExposureTime and AnalogueGain controls, but forwards request controls
+to the IPA only when the soft ISP processes the stream. A camera
+configured with raw streams only silently ignores them: the sensor
+stays at its defaults. This was seen with the HM1092 on the Zenbook A16
+(libcamera 0.8.0, R10_CSI2P raw), whose exposure stayed at 500 lines
+and its gain at 0.
+
+The algorithms can't run on raw-only streams (there are no statistics),
+but manual values can be applied. Add a synchronous
+computeSensorControls() to the soft ISP IPA interface that translates
+ExposureTime (through the sensor's line length and pixel rate) and
+AnalogueGain (through the camera sensor helper) to V4L2 controls,
+clamped to the sensor's limits, and apply them through the delayed
+controls when a raw-only request carries them.
+
+AeEnable has no effect on raw-only streams, and no exposure metadata is
+reported for them.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../internal/software_isp/software_isp.h      |  1 +
+ include/libcamera/ipa/softisp.mojom           |  2 +
+ src/ipa/softisp/softisp.cpp                   | 40 +++++++++++++++++++
+ src/libcamera/pipeline/simple/simple.cpp      | 17 +++++++-
+ src/libcamera/software_isp/software_isp.cpp   | 17 ++++++++
+ 5 files changed, 76 insertions(+), 1 deletion(-)
+
+diff --git a/include/libcamera/internal/software_isp/software_isp.h b/include/libcamera/internal/software_isp/software_isp.h
+index b6491063..0206a24c 100644
+--- a/include/libcamera/internal/software_isp/software_isp.h
++++ b/include/libcamera/internal/software_isp/software_isp.h
+@@ -78,6 +78,7 @@ public:
+ 	void stop();
+ 
+ 	void queueRequest(const uint32_t frame, const ControlList &controls);
++	ControlList sensorControls(const ControlList &controls);
+ 	int queueBuffers(uint32_t frame, FrameBuffer *input,
+ 			 const std::map<const Stream *, FrameBuffer *> &outputs);
+ 
+diff --git a/include/libcamera/ipa/softisp.mojom b/include/libcamera/ipa/softisp.mojom
+index e42742ed..b9d7b746 100644
+--- a/include/libcamera/ipa/softisp.mojom
++++ b/include/libcamera/ipa/softisp.mojom
+@@ -27,6 +27,8 @@ interface IPASoftIspInterface {
+ 		=> (int32 ret, libcamera.ControlInfoMap ipaControls);
+ 
+ 	[async] queueRequest(uint32 frame, libcamera.ControlList sensorControls);
++	computeSensorControls(libcamera.ControlList controls)
++		=> (libcamera.ControlList sensorControls);
+ 	[async] computeParams(uint32 frame);
+ 	[async] processStats(uint32 frame,
+ 			     uint32 bufferId,
+diff --git a/src/ipa/softisp/softisp.cpp b/src/ipa/softisp/softisp.cpp
+index 00249a30..6041a1cb 100644
+--- a/src/ipa/softisp/softisp.cpp
++++ b/src/ipa/softisp/softisp.cpp
+@@ -5,7 +5,9 @@
+  * Software ISP Image Processing Algorithm module
+  */
+ 
++#include <algorithm>
+ #include <chrono>
++#include <cmath>
+ #include <stdint.h>
+ #include <sys/mman.h>
+ 
+@@ -67,6 +69,8 @@ public:
+ 	void stop() override;
+ 
+ 	void queueRequest(const uint32_t frame, const ControlList &controls) override;
++	void computeSensorControls(const ControlList &controls,
++				   ControlList *sensorControls) override;
+ 	void computeParams(const uint32_t frame) override;
+ 	void processStats(const uint32_t frame, const uint32_t bufferId,
+ 			  const ControlList &sensorControls) override;
+@@ -227,6 +231,42 @@ void IPASoftIsp::queueRequest(const uint32_t frame, const ControlList &controls)
+ 		algo->queueRequest(context_, frame, frameContext, controls);
+ }
+ 
++/*
++ * Translate manual ExposureTime and AnalogueGain controls to sensor controls,
++ * for streams that bypass the software ISP (raw streams only), where neither
++ * the algorithms nor the statistics run.
++ */
++void IPASoftIsp::computeSensorControls(const ControlList &controls,
++				       ControlList *sensorControls)
++{
++	*sensorControls = ControlList(context_.sensorControls);
++
++	const auto exposureTime = controls.get(controls::ExposureTime);
++	const auto &v4l2Exposure = context_.sensorControls.find(V4L2_CID_EXPOSURE);
++	if (exposureTime && v4l2Exposure != context_.sensorControls.end() &&
++	    context_.sensorInfo.pixelRate && context_.sensorInfo.minLineLength) {
++		double lines = static_cast<double>(*exposureTime) *
++			       context_.sensorInfo.pixelRate /
++			       context_.sensorInfo.minLineLength / 1e6;
++		int32_t exposure = std::clamp<int32_t>(std::lround(lines),
++						       v4l2Exposure->second.min().get<int32_t>(),
++						       v4l2Exposure->second.max().get<int32_t>());
++		sensorControls->set(V4L2_CID_EXPOSURE, exposure);
++	}
++
++	const auto gain = controls.get(controls::AnalogueGain);
++	const auto &v4l2Gain = context_.sensorControls.find(V4L2_CID_ANALOGUE_GAIN);
++	if (gain && v4l2Gain != context_.sensorControls.end()) {
++		int32_t code = context_.camHelper
++				       ? context_.camHelper->gainCode(*gain)
++				       : std::lround(*gain);
++		code = std::clamp<int32_t>(code,
++					   v4l2Gain->second.min().get<int32_t>(),
++					   v4l2Gain->second.max().get<int32_t>());
++		sensorControls->set(V4L2_CID_ANALOGUE_GAIN, code);
++	}
++}
++
+ void IPASoftIsp::computeParams(const uint32_t frame)
+ {
+ 	context_.activeState.combinedMatrix = Matrix<float, 3, 3>::identity();
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 35e06649..eae19331 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -364,6 +364,8 @@ public:
+ 
+ 	Rectangle scalerCrop_;
+ 
++	void setSensorControls(const ControlList &sensorControls);
++
+ private:
+ 	void tryPipeline(unsigned int code, const Size &size);
+ 	static std::vector<const MediaPad *> routedSourcePads(MediaPad *sink);
+@@ -374,7 +376,6 @@ private:
+ 
+ 	void ispStatsReady(uint32_t frame, uint32_t bufferId);
+ 	void metadataReady(uint32_t frame, const ControlList &metadata);
+-	void setSensorControls(const ControlList &sensorControls);
+ };
+ 
+ class SimpleCameraConfiguration : public CameraConfiguration
+@@ -1810,6 +1811,20 @@ int SimplePipelineHandler::queueRequestDevice(Camera *camera, Request *request)
+ 		data->conversionQueue_.push({ request, std::move(buffers) });
+ 		if (data->swIsp_)
+ 			data->swIsp_->queueRequest(request->sequence(), request->controls());
++	} else if (data->swIsp_) {
++		/*
++		 * Raw streams only: the software ISP doesn't run, so neither
++		 * do its algorithms. Apply manual exposure and gain to the
++		 * sensor directly, or the camera advertises controls it
++		 * silently ignores.
++		 */
++		const ControlList &controls = request->controls();
++		if (controls.contains(controls::ExposureTime.id()) ||
++		    controls.contains(controls::AnalogueGain.id())) {
++			ControlList sensorControls = data->swIsp_->sensorControls(controls);
++			if (!sensorControls.empty())
++				data->setSensorControls(sensorControls);
++		}
+ 	}
+ 
+ 	return 0;
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index 39d27172..252b0d3c 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -343,6 +343,23 @@ void SoftwareIsp::queueRequest(const uint32_t frame, const ControlList &controls
+ 	ipa_->queueRequest(frame, controls);
+ }
+ 
++/**
++ * \brief Translate manual exposure and gain controls to sensor controls
++ * \param[in] controls The controls from the application
++ *
++ * This is meant for streams that bypass the software ISP (raw streams only):
++ * the IPA translates the ExposureTime and AnalogueGain controls in \a controls
++ * to the corresponding sensor controls, without running its algorithms.
++ *
++ * \return The sensor controls, empty if \a controls has neither control
++ */
++ControlList SoftwareIsp::sensorControls(const ControlList &controls)
++{
++	ControlList sensorControls;
++	ipa_->computeSensorControls(controls, &sensorControls);
++	return sensorControls;
++}
++
+ /**
+  * \brief Queue buffers to Software ISP
+  * \param[in] frame The frame number
