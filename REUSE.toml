@@ -16,6 +16,16 @@ precedence = "override"
 SPDX-FileCopyrightText = "The authors named in the file"
 SPDX-License-Identifier = "GPL-2.0-only"
 
+# libcamera patches are derived works of libcamera: LGPL-2.1-or-later for the
+# library, GPL-2.0-or-later for its tests, BSD-2-Clause for its shaders,
+# CC0-1.0 for its build files and tuning data (as the SPDX headers in
+# libcamera say), copyright of the authors named in each patch.
+[[annotations]]
+path = ["pkgs/libcamera-a16/patches/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "The authors named in each file"
+SPDX-License-Identifier = "LGPL-2.1-or-later AND GPL-2.0-or-later AND BSD-2-Clause AND CC0-1.0"
+
 # Everything else (Nix code, scripts, tools): MIT.
 [[annotations]]
 path = ["**"]

@@ -1,0 +1,229 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:31:40 -0800
+Subject: [PATCH 06/10] ipa: libipa: camera_sensor_helper: Add HM1092
+
+The Himax HM1092 is a monochrome near-infrared sensor used for face
+authentication on laptops. Its analogue gain register (0x0205) holds a
+coarse gain of 2^[6:4] and a fine gain of 1 + [3:0]/16; bit 7 has no
+effect. That layout is not documented publicly. It was measured on an
+ASUS Zenbook A16 at a fixed exposure: 0x20 gives 4.4x the signal of
+0x00, 0x28 1.5x 0x20, 0x40 4.0x 0x20, and 0x80 and 0xa0 equal 0x00
+and 0x20. Codes 0x00..0x7f are monotonic from 1x to 248x.
+
+The black level is ~32 at 10 bits, measured in a dark room at gain 0.
+
+Without a helper the soft ISP IPA treats the gain code as the gain, so
+its AGC starts from a gain of 0.
+
+Add a camera_sensor_helper test that checks the HM1092 helper against
+the measured points, the ignored bit 7, and that gainCode() inverts
+gain() for every code, and runs the same check on the AR0521, which
+uses the same coarse/fine layout.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ipa/libipa/camera_sensor_helper.cpp  |  38 +++++++
+ test/ipa/libipa/camera_sensor_helper.cpp | 128 +++++++++++++++++++++++
+ test/ipa/libipa/meson.build              |   1 +
+ 3 files changed, 167 insertions(+)
+ create mode 100644 test/ipa/libipa/camera_sensor_helper.cpp
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index 359040ec..c049948c 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -529,6 +529,44 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("hm1246", CameraSensorHelperHm1246)
+ 
++class CameraSensorHelperHm1092 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperHm1092()
++	{
++		/* From dark frame measurement: ~32 at 10 bits. */
++		blackLevel_ = 2048;
++	}
++
++	/*
++	 * The analogue gain register holds a coarse exponential gain of
++	 * 2^[6:4] and a fine linear gain of 1 + [3:0] / 16. Bit 7 has no
++	 * effect. This was measured at a fixed exposure, the register layout
++	 * isn't documented publicly.
++	 */
++	uint32_t gainCode(double gain) const override
++	{
++		gain = std::clamp(gain, 1.0, kMaxGain);
++		unsigned int coarse = std::log2(gain);
++		unsigned int fine = (gain / (1 << coarse) - 1) * kFineSteps;
++
++		return (coarse << 4) | std::min(fine, kFineSteps - 1);
++	}
++
++	double gain(uint32_t gainCode) const override
++	{
++		unsigned int coarse = (gainCode >> 4) & 0x7;
++		unsigned int fine = gainCode & 0xf;
++
++		return (1 << coarse) * (1.0 + fine / static_cast<double>(kFineSteps));
++	}
++
++private:
++	static constexpr unsigned int kFineSteps = 16;
++	static constexpr double kMaxGain = 128.0 * 31.0 / 16.0;
++};
++REGISTER_CAMERA_SENSOR_HELPER("hm1092", CameraSensorHelperHm1092)
++
+ class CameraSensorHelperImx214 : public CameraSensorHelper
+ {
+ public:
+diff --git a/test/ipa/libipa/camera_sensor_helper.cpp b/test/ipa/libipa/camera_sensor_helper.cpp
+new file mode 100644
+index 00000000..b820796c
+--- /dev/null
++++ b/test/ipa/libipa/camera_sensor_helper.cpp
+@@ -0,0 +1,128 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Camera sensor helper tests
++ */
++
++#include "../src/ipa/libipa/camera_sensor_helper.h"
++
++#include <cmath>
++#include <iostream>
++#include <memory>
++#include <stdint.h>
++
++#include "test.h"
++
++using namespace std;
++using namespace libcamera;
++using namespace ipa;
++
++class CameraSensorHelperTest : public Test
++{
++protected:
++	/*
++	 * Check the helper for a sensor whose gain codes in [0, maxCode] are
++	 * all distinct and increasing: gainCode() inverts gain(), gains
++	 * between two codes round down and out-of-range gains are clamped.
++	 */
++	int checkMonotonic(const string &sensor, uint32_t maxCode)
++	{
++		unique_ptr<CameraSensorHelper> helper =
++			CameraSensorHelperFactoryBase::create(sensor);
++		if (!helper) {
++			cerr << sensor << ": no helper" << endl;
++			return TestFail;
++		}
++
++		double prev = 0.0;
++		for (uint32_t code = 0; code <= maxCode; code++) {
++			double gain = helper->gain(code);
++			if (gain <= prev) {
++				cerr << sensor << ": gain(" << code << ") = " << gain
++				     << " is not above " << prev << endl;
++				return TestFail;
++			}
++
++			uint32_t back = helper->gainCode(gain);
++			if (back != code) {
++				cerr << sensor << ": gainCode(gain(" << code
++				     << ")) = " << back << endl;
++				return TestFail;
++			}
++
++			if (code > 0) {
++				double mid = (prev + gain) / 2;
++				if (helper->gainCode(mid) != code - 1) {
++					cerr << sensor << ": gainCode(" << mid
++					     << ") = " << helper->gainCode(mid)
++					     << ", expected " << code - 1 << endl;
++					return TestFail;
++				}
++			}
++
++			prev = gain;
++		}
++
++		if (helper->gainCode(0.5) != 0 ||
++		    helper->gainCode(prev * 2) != maxCode) {
++			cerr << sensor << ": out-of-range gains not clamped" << endl;
++			return TestFail;
++		}
++
++		return TestPass;
++	}
++
++	int testHm1092()
++	{
++		int ret = checkMonotonic("hm1092", 0x7f);
++		if (ret != TestPass)
++			return ret;
++
++		unique_ptr<CameraSensorHelper> helper =
++			CameraSensorHelperFactoryBase::create("hm1092");
++
++		/* Measured on hardware: 0x20 = 4x, 0x28 = 1.5 * 0x20, 0x40 = 16x. */
++		const struct {
++			uint32_t code;
++			double gain;
++		} points[] = {
++			{ 0x00, 1.0 }, { 0x08, 1.5 }, { 0x10, 2.0 }, { 0x20, 4.0 },
++			{ 0x28, 6.0 }, { 0x40, 16.0 }, { 0x7f, 248.0 },
++		};
++		for (const auto &p : points) {
++			if (helper->gain(p.code) != p.gain) {
++				cerr << "hm1092: gain(" << p.code << ") = "
++				     << helper->gain(p.code) << ", expected "
++				     << p.gain << endl;
++				return TestFail;
++			}
++		}
++
++		/* Bit 7 of the register is ignored by the sensor. */
++		for (uint32_t code = 0x80; code <= 0xff; code++) {
++			if (helper->gain(code) != helper->gain(code & 0x7f)) {
++				cerr << "hm1092: gain(" << code << ") differs from gain("
++				     << (code & 0x7f) << ")" << endl;
++				return TestFail;
++			}
++		}
++
++		if (helper->blackLevel() != 2048) {
++			cerr << "hm1092: unexpected black level" << endl;
++			return TestFail;
++		}
++
++		return TestPass;
++	}
++
++	int run() override
++	{
++		int ret = testHm1092();
++		if (ret != TestPass)
++			return ret;
++
++		/* AR0521 has the same coarse/fine layout, up to 15.5x. */
++		return checkMonotonic("ar0521", 0x3f);
++	}
++};
++
++TEST_REGISTER(CameraSensorHelperTest)
+diff --git a/test/ipa/libipa/meson.build b/test/ipa/libipa/meson.build
+index c3e25587..b229d29b 100644
+--- a/test/ipa/libipa/meson.build
++++ b/test/ipa/libipa/meson.build
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ libipa_test = [
++    {'name': 'camera_sensor_helper', 'sources': ['camera_sensor_helper.cpp']},
+     {'name': 'fixedpoint', 'sources': ['fixedpoint.cpp']},
+     {'name': 'histogram', 'sources': ['histogram.cpp']},
+     {'name': 'interpolator', 'sources': ['interpolator.cpp']},

@@ -17,6 +17,25 @@ let
 in
 {
   options.hardware.asus-zenbook-a16.camera = {
+    irLibcamera = {
+      enable = lib.mkEnableOption ''
+        libcamera with auto exposure for the HM1092 IR camera: monochrome
+        support in the software ISP (8-bit grey frames, as RGB with equal
+        channels), an HM1092 sensor helper and tuning file for its AGC, and
+        manual exposure/gain on raw streams (pkgs/libcamera-a16). It replaces
+        libcamera in the whole system closure (system.replaceDependencies),
+        so PipeWire, GStreamer and the Python bindings get it without
+        rebuilding them
+      '';
+
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.callPackage ../pkgs/libcamera-a16 { };
+        defaultText = lib.literalExpression "pkgs.callPackage ../pkgs/libcamera-a16 { }";
+        description = "The patched libcamera; its name must have the length of pkgs.libcamera's.";
+      };
+    };
+
     tools.enable = lib.mkEnableOption ''
       camera debugging tools: libcamera's `cam` (`cam -l`, captures without
       a desktop) and `qcam`, and v4l-utils (`v4l2-ctl`, `media-ctl` for the
@@ -39,6 +58,14 @@ in
         SUBSYSTEM=="misc", KERNEL=="udmabuf", GROUP="video", MODE="0660"
       '';
     }
+    (lib.mkIf cfg.irLibcamera.enable {
+      system.replaceDependencies.replacements = [
+        {
+          oldDependency = pkgs.libcamera;
+          newDependency = cfg.irLibcamera.package;
+        }
+      ];
+    })
     (lib.mkIf cfg.tools.enable {
       environment.systemPackages = [
         pkgs.libcamera

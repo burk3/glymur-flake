@@ -1,0 +1,382 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:33:28 -0800
+Subject: [PATCH 10/10] test: ipa: libipa: Simulate the HM1092 AGC loop
+
+Run the libipa AGC as the soft ISP IPA sets it up for the HM1092 (its
+camera sensor helper and the Agc section of the real hm1092.yaml)
+against a simulated monochrome sensor: exposure in lines, HM1092 gain
+codes, a black level of 8 and clipping at 255 in 8 bits, rendered into
+the soft ISP's 64-bin histogram with the black bins folded the way the
+soft ISP Agc does.
+
+Four scenes, 120 frames each, the sensor starting at the driver's
+defaults (500 lines, code 0):
+
+- emitter in a dark room (face radiance as the A16's IR bridge
+  measured it, 2% specular highlights): settles at 729 lines, 1.94x;
+  face ~91 DN, the brightest 1.5% at 220, nothing clipped;
+- face close to the emitter (8x brighter): 174 lines, 1x, face ~90;
+- dim ambient IR: exposure and gain at their maximum (729, 0x7f);
+- daylight with 2% very bright highlights: 17 lines, the highlights at
+  212, nothing clipped (the face is exposed for the highlights: there
+  are no metering weights).
+
+Without the upper constraint in hm1092.yaml the emitter scene settles
+with the face at 212 and 2% clipped, and the test fails.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ test/ipa/libipa/agc_hm1092.cpp | 319 +++++++++++++++++++++++++++++++++
+ test/ipa/libipa/meson.build    |  12 ++
+ 2 files changed, 331 insertions(+)
+ create mode 100644 test/ipa/libipa/agc_hm1092.cpp
+
+diff --git a/test/ipa/libipa/agc_hm1092.cpp b/test/ipa/libipa/agc_hm1092.cpp
+new file mode 100644
+index 00000000..7a827f05
+--- /dev/null
++++ b/test/ipa/libipa/agc_hm1092.cpp
+@@ -0,0 +1,319 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Closed-loop AGC simulation for the HM1092 with its soft ISP tuning file
++ *
++ * A simulated monochrome sensor (exposure in lines, the HM1092 gain codes,
++ * 8-bit output with a black level and clipping) renders synthetic scenes
++ * into the soft ISP's 64-bin luminance histogram. The libipa AGC, configured
++ * as the soft ISP IPA does it (the HM1092 camera sensor helper and the Agc
++ * section of hm1092.yaml), drives the sensor until it settles.
++ */
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <iostream>
++#include <memory>
++#include <optional>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include <linux/v4l2-controls.h>
++
++#include <libcamera/base/file.h>
++
++#include <libcamera/control_ids.h>
++#include <libcamera/controls.h>
++#include <libcamera/ipa/core_ipa_interface.h>
++
++#include "libcamera/internal/yaml_parser.h"
++
++#include "../src/ipa/libipa/agc.h"
++#include "../src/ipa/libipa/camera_sensor_helper.h"
++#include "../src/ipa/libipa/histogram.h"
++
++#include "test.h"
++
++using namespace std;
++using namespace libcamera;
++using namespace ipa;
++
++namespace {
++
++/* Same as the soft ISP IPA's AgcTraits. */
++class AgcTraits : public AgcMeanLuminance::Traits
++{
++public:
++	AgcTraits(const Histogram &yHist)
++		: yHist_(yHist)
++	{
++	}
++
++	double estimateLuminance(double gain) const override
++	{
++		double sum = 0;
++
++		for (size_t i = 0; i < yHist_.bins(); i++)
++			sum += std::min<double>(yHist_.bins(), i * gain) * yHist_[i];
++
++		return sum / yHist_.total() / yHist_.bins();
++	}
++
++private:
++	const Histogram &yHist_;
++};
++
++/* A part of the scene: its share of the pixels and its radiance. */
++struct Region {
++	double fraction;
++	/* 8-bit DN above black per exposure line at 1x gain. */
++	double radiance;
++};
++
++struct Scene {
++	const char *name;
++	vector<Region> regions;
++};
++
++constexpr unsigned int kBins = 64;
++constexpr double kBlack = 8.0; /* ~32 at 10 bits */
++constexpr unsigned int kPixels = 560 * 360;
++
++struct Frame {
++	array<uint32_t, kBins> hist{};
++	/* The fraction of clipped pixels and the brightest 1.5%. */
++	double clipped = 0;
++	double p985 = 0;
++	vector<double> regionDN;
++};
++
++Frame render(const Scene &scene, uint32_t exposure, double gain)
++{
++	Frame f;
++	vector<pair<double, double>> levels;
++
++	for (const Region &r : scene.regions) {
++		double dn = std::min(255.0, kBlack + r.radiance * exposure * gain);
++		f.regionDN.push_back(dn);
++		levels.push_back({ dn, r.fraction });
++		f.hist[static_cast<unsigned int>(dn) * kBins / 256] +=
++			std::lround(r.fraction * kPixels);
++		if (dn >= 255.0)
++			f.clipped += r.fraction;
++	}
++
++	sort(levels.begin(), levels.end());
++	double cum = 0;
++	for (const auto &[dn, frac] : levels) {
++		cum += frac;
++		if (cum >= 0.985) {
++			f.p985 = dn;
++			break;
++		}
++	}
++
++	return f;
++}
++
++} /* namespace */
++
++class AgcHm1092Test : public Test
++{
++protected:
++	int init() override
++	{
++		helper_ = CameraSensorHelperFactoryBase::create("hm1092");
++		if (!helper_) {
++			cerr << "No HM1092 camera sensor helper" << endl;
++			return TestFail;
++		}
++
++		File file(HM1092_TUNING_FILE);
++		if (!file.open(File::OpenModeFlag::ReadOnly)) {
++			cerr << "Can't open " << HM1092_TUNING_FILE << endl;
++			return TestFail;
++		}
++		tuning_ = YamlParser::parse(file);
++		if (!tuning_)
++			return TestFail;
++
++		for (const ValueNode &algo : (*tuning_)["algorithms"].asList()) {
++			if (algo.contains("Agc"))
++				agcTuning_ = &algo["Agc"];
++		}
++		if (!agcTuning_) {
++			cerr << "No Agc in the tuning file" << endl;
++			return TestFail;
++		}
++
++		/* The HM1092 driver's mode: 560x360, HTS 1616, VTS 750, 36 MHz. */
++		sensorInfo_.model = "hm1092";
++		sensorInfo_.bitsPerPixel = 10;
++		sensorInfo_.outputSize = { 560, 360 };
++		sensorInfo_.pixelRate = 36000000;
++		sensorInfo_.minLineLength = 1616;
++		sensorInfo_.maxLineLength = 1616;
++		sensorInfo_.minFrameLength = 750;
++		sensorInfo_.maxFrameLength = 0xffff;
++
++		exposureId_ = make_unique<ControlId>(V4L2_CID_EXPOSURE, "Exposure", "v4l2",
++						     ControlTypeInteger32, ControlId::Direction::In);
++		gainId_ = make_unique<ControlId>(V4L2_CID_ANALOGUE_GAIN, "Analogue Gain", "v4l2",
++						 ControlTypeInteger32, ControlId::Direction::In);
++		vblankId_ = make_unique<ControlId>(V4L2_CID_VBLANK, "Vertical Blanking", "v4l2",
++						   ControlTypeInteger32, ControlId::Direction::In);
++		idMap_[V4L2_CID_EXPOSURE] = exposureId_.get();
++		idMap_[V4L2_CID_ANALOGUE_GAIN] = gainId_.get();
++		idMap_[V4L2_CID_VBLANK] = vblankId_.get();
++
++		ControlInfoMap::Map map;
++		map[exposureId_.get()] = ControlInfo(int32_t(2), int32_t(750 - 21), int32_t(500));
++		map[gainId_.get()] = ControlInfo(int32_t(0), int32_t(0xff), int32_t(0));
++		map[vblankId_.get()] = ControlInfo(int32_t(390), int32_t(0xffff - 360), int32_t(390));
++		sensorControls_ = ControlInfoMap(std::move(map), idMap_);
++
++		return TestPass;
++	}
++
++	struct Result {
++		uint32_t exposure;
++		uint32_t gainCode;
++		Frame frame;
++		bool settled;
++	};
++
++	Result simulate(const Scene &scene)
++	{
++		AgcAlgorithm agc;
++		ControlInfoMap::Map ctrlMap;
++		AgcAlgorithm::ConfigurationParams config{
++			.sensorInfo = sensorInfo_,
++			.sensorControls = sensorControls_,
++			.ctrlMap = ctrlMap,
++		};
++
++		if (agc.init(*agcTuning_, helper_.get(), config))
++			return { 0, 0, {}, false };
++
++		agc::Session session;
++		agc::ActiveState state;
++		agc.configure(session, state, config);
++
++		/* The sensor starts at the driver defaults. */
++		uint32_t exposure = 500;
++		uint32_t gainCode = 0;
++		vector<double> totals;
++		Frame frame;
++
++		for (unsigned int n = 0; n < 120; n++) {
++			agc::FrameContext fc{};
++			ControlList controls(controls::controls);
++			agc.queueRequest(session, state, fc, controls);
++			agc.prepare(state, fc);
++
++			/* Apply the last decision (no control delay). */
++			double gain = helper_->gain(gainCode);
++			frame = render(scene, exposure, gain);
++
++			/* As the soft ISP Agc: fold the bins below black. */
++			auto hist = frame.hist;
++			const unsigned int blackIdx = kBlack * kBins / 256;
++			for (unsigned int i = 0; i < blackIdx; i++)
++				hist[blackIdx] += hist[i];
++			Histogram yHist({ hist.begin() + blackIdx, hist.end() });
++
++			ControlList metadata(controls::controls);
++			agc.process(session, state, fc, { {
++				.traits = AgcTraits(yHist),
++				.yHist = yHist,
++				.exposure = exposure,
++				.gain = gain,
++			} }, metadata);
++
++			exposure = state.automatic.exposure;
++			gainCode = helper_->gainCode(state.automatic.gain);
++			totals.push_back(exposure * helper_->gain(gainCode));
++		}
++
++		/* Settled: the last 20 frames within 5% of each other. */
++		auto last = totals.end() - 20;
++		auto [mn, mx] = minmax_element(last, totals.end());
++		bool settled = *mx <= *mn * 1.05;
++
++		frame = render(scene, exposure, helper_->gain(gainCode));
++		cout << scene.name << ": exposure " << exposure << ", gain code 0x"
++		     << hex << gainCode << dec << " (" << helper_->gain(gainCode)
++		     << "x), 98.5% " << frame.p985 << ", clipped "
++		     << frame.clipped * 100 << "%, regions";
++		for (double dn : frame.regionDN)
++			cout << " " << lround(dn);
++		cout << (settled ? "" : " NOT SETTLED") << endl;
++
++		return { exposure, gainCode, frame, settled };
++	}
++
++	int run() override
++	{
++		/*
++		 * Dark room, emitter on: a face (20%, radiance as measured by
++		 * the IR bridge: ~115 DN at exposure 729, gain 2.5x), a few
++		 * specular highlights (glasses), and a dark background.
++		 */
++		Scene emitter{ "emitter, dark room", {
++			{ 0.78, 0.002 }, { 0.20, 0.059 }, { 0.02, 0.15 },
++		} };
++		Result r = simulate(emitter);
++		if (!r.settled || r.frame.p985 > 0.9 * 255 || r.frame.clipped > 0.015 ||
++		    r.frame.regionDN[1] < 60) {
++			cerr << "Emitter scene: face badly exposed" << endl;
++			return TestFail;
++		}
++
++		/* Same, with the face close to the emitter: 8x brighter. */
++		Scene close{ "emitter, face close", {
++			{ 0.70, 0.004 }, { 0.28, 0.47 }, { 0.02, 1.2 },
++		} };
++		r = simulate(close);
++		if (!r.settled || r.frame.clipped > 0.015 || r.frame.regionDN[1] < 60) {
++			cerr << "Close face: badly exposed" << endl;
++			return TestFail;
++		}
++
++		/* Dim ambient IR, no emitter: everything at its maximum. */
++		Scene dark{ "ambient, dim", { { 0.5, 0.0002 }, { 0.5, 0.0005 } } };
++		r = simulate(dark);
++		if (r.exposure != 729 || r.gainCode != 0x7f) {
++			cerr << "Dim scene: exposure and gain not at their maximum" << endl;
++			return TestFail;
++		}
++
++		/*
++		 * Daylight: a bright, fairly even scene with 2% of very bright
++		 * highlights (a window). Without metering weights the upper
++		 * constraint exposes for the highlights, not for the face.
++		 */
++		Scene bright{ "daylight", {
++			{ 0.3, 1.0 }, { 0.5, 2.0 }, { 0.18, 4.0 }, { 0.02, 12.0 },
++		} };
++		r = simulate(bright);
++		if (!r.settled || r.frame.clipped > 0.015 ||
++		    r.frame.p985 < 0.7 * 255 || r.frame.p985 > 0.9 * 255) {
++			cerr << "Daylight: badly exposed" << endl;
++			return TestFail;
++		}
++
++		return TestPass;
++	}
++
++private:
++	unique_ptr<CameraSensorHelper> helper_;
++	unique_ptr<ValueNode> tuning_;
++	const ValueNode *agcTuning_ = nullptr;
++	IPACameraSensorInfo sensorInfo_;
++	unique_ptr<ControlId> exposureId_, gainId_, vblankId_;
++	ControlIdMap idMap_;
++	ControlInfoMap sensorControls_;
++};
++
++TEST_REGISTER(AgcHm1092Test)
+diff --git a/test/ipa/libipa/meson.build b/test/ipa/libipa/meson.build
+index b229d29b..790902e6 100644
+--- a/test/ipa/libipa/meson.build
++++ b/test/ipa/libipa/meson.build
+@@ -20,3 +20,15 @@ foreach test : libipa_test
+     test(test['name'], exe, suite : 'ipa',
+          should_fail : test.get('should_fail', false))
+ endforeach
++
++# The HM1092 AGC loop against the soft ISP tuning file.
++exe = executable('agc_hm1092', 'agc_hm1092.cpp',
++                 dependencies : [libcamera_private, libipa_dep],
++                 implicit_include_directories : false,
++                 link_with : [test_libraries],
++                 cpp_args : ['-DHM1092_TUNING_FILE="@0@"'.format(
++                     meson.project_source_root() / 'src/ipa/softisp/data/hm1092.yaml')],
++                 include_directories : [test_includes_internal,
++                                        '../../../src/ipa/libipa/'])
++
++test('agc_hm1092', exe, suite : 'ipa')

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:31:40 -0800
+Subject: [PATCH 07/10] libcamera: camera_sensor_properties: Add HM1092
+
+Map the HM1092 driver's test pattern menu: 1 "Solid Color Fill",
+2 "Standard Color Bars", 3 "Fade To Grey Color Bars". The menu names
+come from the driver, which named them from observed output; menu item
+4 "Pseudorandom data" isn't known to be PN9 and is left out.
+
+The pixel size isn't known, and the control delays are left at the
+defaults (exposure 2 frames, gain 1) until they are measured.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/libcamera/sensor/camera_sensor_properties.cpp | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index 20cfd0bc..836cc190 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -151,6 +151,21 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 			},
+ 			.sensorDelays = { },
+ 		} },
++		{ "hm1092", {
++			/* The pixel size isn't known. */
++			.unitCellSize = { },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeSolidColor, 1 },
++				{ controls::draft::TestPatternModeColorBars, 2 },
++				{ controls::draft::TestPatternModeColorBarsFadeToGray, 3 },
++				/*
++				 * No corresponding test pattern mode for:
++				 * 4: "Pseudorandom data" (not known to be PN9)
++				 */
++			},
++			.sensorDelays = { },
++		} },
+ 		{ "hm1246", {
+ 			.unitCellSize = { 3000, 3000 },
+ 			.testPatternModes =  {

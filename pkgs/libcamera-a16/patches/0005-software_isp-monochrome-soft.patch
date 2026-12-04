@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Alain=20Cousini=C3=A9?= <alain.cousinie@laposte.net>
+Date: Sun, 29 Nov 2026 16:24:15 +0100
+Subject: [PATCH 05/10] libcamera: software_isp: Add support for monochrome
+ formats - SOFT
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A monochrome sensor has no colour channels, so there is nothing for the
+colour correction matrix to correct. Skip the CCM in
+SoftwareIsp::configure() when the input format is monochrome.
+
+The CCM and LSC settings are left untouched for Bayer formats: the
+colour path behaves exactly as before.
+
+Signed-off-by: Alain Cousinié <alain.cousinie@laposte.net>
+Reviewed-by: Milan Zamazal <mzamazal@redhat.com>
+---
+ src/libcamera/software_isp/software_isp.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index 627625b4..39d27172 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -294,7 +294,14 @@ int SoftwareIsp::configure(const StreamConfiguration &inputCfg,
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	ret = debayer_->configure(inputCfg, outputCfgs, ccmEnabled_, lscEnabled_);
++	BayerFormat bayerFormat = BayerFormat::fromPixelFormat(inputCfg.pixelFormat);
++	bool runCcm = ccmEnabled_;
++
++	/* A monochrome sensor has no colour channels: skip the CCM. */
++	if (bayerFormat.order == BayerFormat::Order::MONO)
++		runCcm = false;
++
++	ret = debayer_->configure(inputCfg, outputCfgs, runCcm, lscEnabled_);
+ 	if (ret < 0)
+ 		return ret;
+ 

@@ -1,0 +1,54 @@
+{
+  lib,
+  libcamera,
+  fetchFromGitLab,
+}:
+
+# libcamera 0.8.0 with what the A16's HM1092 IR camera needs for
+# auto-exposed frames from the simple pipeline's software ISP:
+#
+#   0001-0005  monochrome (R8/R10/R12/R16, CSI-2 packed R10/R12) support in
+#              the software ISP, CPU and GPU: Alain Cousinié's v8 1-5/6
+#              (patchwork.libcamera.org series 6396, 2026-11-29, under
+#              review; 6/6 is a test-only patch and not taken)
+#   0006       an HM1092 camera sensor helper (gain codes, black level)
+#   0007       HM1092 static properties (test patterns)
+#   0008       an HM1092 tuning file for the software ISP (AGC constraints)
+#   0009       manual exposure and gain on raw-only streams
+#   0010       a closed-loop AGC simulation test for the HM1092
+#
+# 0006-0010 were written with AI assistance. libcamera's AI policy does not
+# accept such contributions, so they are carried here only.
+#
+# The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
+let
+  version = "0.8.0";
+in
+if lib.versionOlder version libcamera.version then
+  throw "libcamera-a16: the patches are for libcamera ${version}, nixpkgs has ${libcamera.version}; rebase them"
+else
+  libcamera.overrideAttrs (old: {
+    inherit version;
+
+    # The same source as nixpkgs' libcamera 0.8.0, also when the nixpkgs
+    # used still has an older libcamera.
+    src = fetchFromGitLab {
+      domain = "gitlab.freedesktop.org";
+      owner = "camera";
+      repo = "libcamera";
+      tag = "v${version}";
+      hash = "sha256-HPQZEzxH1QqmNpMVvKeYl2o7rxfNNP+npCyzYHYyFP8=";
+    };
+
+    patches = (old.patches or [ ]) ++ lib.filesystem.listFilesRecursive ./patches;
+
+    mesonFlags = (lib.filter (f: !lib.hasPrefix "-Dtest=" f) old.mesonFlags) ++ [
+      (lib.mesonBool "test" true)
+    ];
+
+    doCheck = true;
+    mesonCheckFlags = [
+      "--suite"
+      "ipa"
+    ];
+  })
