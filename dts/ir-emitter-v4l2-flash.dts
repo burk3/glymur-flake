@@ -1,0 +1,35 @@
+// IR flood emitter, stage 2 (ganged, first-light values) described as the
+// HM1092's flash LED.
+// Selected by hardware.asus-zenbook-a16.irEmitter.v4l2Flash (modules/ir-emitter.nix).
+// Do not raise these currents: the LED node and its values are
+// ir-emitter.dts's, included unchanged; this file only adds a label to it
+// and the flash-leds reference.
+//
+// What flash-leds adds (bindings/media/video-interface-devices.yaml): the
+// sensor's v4l2_async_register_subdev_sensor() parses it and waits for the
+// LED's V4L2 flash sub-device (leds-qcom-flash registers one per LED that has
+// flash-max-microamp, with CONFIG_V4L2_FLASH_LED_CLASS). v4l2-async then
+// registers it on the CAMSS media device and creates an ancillary link from
+// "hm1092 20-0024" to the flash entity ("ir:flash", MEDIA_ENT_F_FLASH), with
+// its own /dev/v4l-subdevN. Userspace finds the emitter that belongs to the
+// IR camera from the media graph instead of a hard-coded LED name.
+//
+// Consequences:
+//  - The CAMSS graph (both cameras) completes only once leds-qcom-flash has
+//    probed: flash-leds must never point at a disabled LED, which is why this
+//    file includes the LED node rather than being a separate overlay.
+//  - /sys/class/leds/ir:flash still works while nobody holds the flash
+//    sub-device open; while it is open, the LED class sysfs is read-only
+//    (led_sysfs_disable).
+//  - Closing the sub-device does not switch a torch off: the holder (or a
+//    guard) must set V4L2_CID_FLASH_LED_MODE to NONE.
+#include "ir-emitter.dts"
+
+&{/soc@0/arbiter@c400000/spmi@c426000/pmic@1/led-controller@ee00} {
+	ir_flash: led-0 {
+	};
+};
+
+&{/soc@0/cci@ac15000/i2c-bus@0/camera@24} {
+	flash-leds = <&ir_flash>;
+};
