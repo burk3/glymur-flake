@@ -13,9 +13,11 @@ plain V4L2 node with 8-bit frames. While a session runs, this:
      bits, runs auto exposure on the sensor's exposure/analogue_gain metered
      on the centre of the frame (where the face is), stretches levels, and
      writes GREY frames to the loopback node;
-  5. with --emitter-led, lights the IR flood emitter (torch) while streaming,
-     at most --emitter-seconds, off again at the end (emitter.py); auto
-     exposure may dim it for a face too close to need the full current;
+  5. with --emitter-led (LED class sysfs, emitter.py) or --emitter-flash
+     (the V4L2 flash sub-device linked to the sensor, flash.py), lights the
+     IR flood emitter (torch) while streaming, at most --emitter-seconds, off
+     again at the end; auto exposure may dim it for a face too close to need
+     the full current;
   6. stops once the consumer (howdy) has closed the loopback node, or nobody
      opened it, or a hard time limit; then restores the RGB route.
 
@@ -39,6 +41,7 @@ import time
 
 from . import v4l2
 from .emitter import Emitter
+from .flash import FlashTorch, emitter_off, find_flash_subdev
 from .image import AutoExposure, Levels, TemporalDenoise, histogram, meter, unpack_y10p_to_u8
 
 WIDTH, HEIGHT = 560, 360
@@ -79,6 +82,22 @@ def sysfs_find(pattern, name_pred):
         except OSError:
             pass
     return None
+
+
+def emitter_wanted(a):
+    return bool(a.emitter_led or a.emitter_flash)
+
+
+def flash_path(spec):
+    """--emitter-flash: "auto" finds the flash sub-device linked to the IR
+    sensor in the media graph; anything else is a /dev/v4l-subdevN path."""
+    return find_flash_subdev(SENSOR_PREFIX) if spec == "auto" else spec
+
+
+def make_emitter(a):
+    if a.emitter_flash:
+        return FlashTorch(flash_path(a.emitter_flash), a.emitter_brightness, a.emitter_seconds, log)
+    return Emitter(a.emitter_led, a.emitter_brightness, a.emitter_seconds, log)
 
 
 def find_hardware():
@@ -240,12 +259,12 @@ class Session:
         if self.fixed:
             exp, gain = a.fixed_exposure, a.fixed_gain
         else:
-            exp, gain = load_ae_state(bool(a.emitter_led))
+            exp, gain = load_ae_state(emitter_wanted(a))
         self.ae = AutoExposure(
             exp,
             gain,
             target=a.ae_target,
-            brightness=a.emitter_brightness if a.emitter_led else None,
+            brightness=a.emitter_brightness if emitter_wanted(a) else None,
         )
         self.apply_controls(self.ae.exposure, self.ae.gain)
 
@@ -268,8 +287,8 @@ class Session:
         self.loop_fd = os.open(a.loopback, os.O_RDWR | os.O_CLOEXEC)
         v4l2.set_output_format(self.loop_fd, WIDTH, HEIGHT)
 
-        if a.emitter_led:
-            self.emitter = Emitter(a.emitter_led, a.emitter_brightness, a.emitter_seconds, log)
+        if emitter_wanted(a):
+            self.emitter = make_emitter(a)
             self.emitter.off()  # a known state, in case a previous bridge died
             self.emitter.on()
             if self.ae.brightness is not None:
@@ -480,13 +499,30 @@ def main(argv=None):
     s.add_argument("--v4l2-ctl", default="v4l2-ctl")
     s.add_argument("--modprobe", default="modprobe")
     s.add_argument("--emitter-led", help="/sys/class/leds name of the IR flood emitter to light (torch) while streaming")
+    s.add_argument("--emitter-flash", metavar="auto|PATH", help="light the emitter through its V4L2 flash sub-device instead (auto: the one linked to the IR sensor)")
     s.add_argument("--emitter-brightness", type=int, default=255, help="emitter brightness (0..max_brightness, linear in current)")
     s.add_argument("--emitter-seconds", type=float, default=15.0, help="hard cap on emitter on-time per session")
     s.add_argument("--ae-target", type=float, default=115.0, help="auto exposure target: mean of the frame's centre (8-bit, before levels)")
     s.add_argument("--ae-debug", action="store_true", help="log every auto exposure change")
     s.add_argument("--fixed-exposure", type=int, help="no auto exposure: this exposure (lines), with --fixed-gain")
     s.add_argument("--fixed-gain", type=int, default=0, help="analogue gain with --fixed-exposure")
+    o = sub.add_parser("emitter-off", help="switch the IR emitter off (ExecStopPost)")
+    g = o.add_mutually_exclusive_group(required=True)
+    g.add_argument("--led", help="/sys/class/leds name")
+    g.add_argument("--flash", metavar="auto|PATH", help="V4L2 flash sub-device (auto: linked to the IR sensor)")
     args = p.parse_args(argv)
     if args.cmd == "serve":
+        if args.emitter_led and args.emitter_flash:
+            p.error("--emitter-led and --emitter-flash are exclusive")
         return serve(args)
+    if args.cmd == "emitter-off":
+        try:
+            if args.flash:
+                emitter_off(flash_path(args.flash), log)
+            else:
+                Emitter(args.led, 0, 0, log).off()
+        except Exception as e:
+            log(f"emitter-off: {e}")
+            return 1
+        return 0
     return 2
