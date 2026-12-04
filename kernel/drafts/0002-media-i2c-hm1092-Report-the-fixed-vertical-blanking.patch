@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 02:37:36 -0800
+Subject: [PATCH 2/2] media: i2c: hm1092: Report the fixed vertical blanking
+
+VBLANK is read-only and the driver never programs the frame length
+(0x0340/0x0341): each mode's init sequence sets VTS. Yet the control
+advertises a range up to 0xffff lines, which userspace takes as the
+frame durations it can choose. libcamera, for one, derives
+FrameDurationLimits from it and offers frame durations of up to about
+2.9 s that the sensor never produces.
+
+Report the mode's blanking as the only value, as for HBLANK.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/media/i2c/hm1092.c | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/media/i2c/hm1092.c b/drivers/media/i2c/hm1092.c
+index fe5934a..506e87e 100644
+--- a/drivers/media/i2c/hm1092.c
++++ b/drivers/media/i2c/hm1092.c
+@@ -657,7 +657,7 @@ static int hm1092_init_controls(struct hm1092 *hm1092)
+ 	struct v4l2_ctrl_handler *ctrl_hdlr = &hm1092->ctrl_handler;
+ 	const struct hm1092_mode *mode = hm1092->mode;
+ 	struct v4l2_fwnode_device_properties props;
+-	s64 hblank, pixel_rate;
++	s64 hblank, vblank, pixel_rate;
+ 	int ret;
+ 
+ 	ret = v4l2_fwnode_device_parse(hm1092->dev, &props);
+@@ -684,11 +684,11 @@ static int hm1092_init_controls(struct hm1092 *hm1092)
+ 					   V4L2_CID_HBLANK, hblank, hblank, 1,
+ 					   hblank);
+ 
++	/* The mode's VTS is fixed: the driver never writes 0x0340/0x0341. */
++	vblank = mode->vts - mode->height;
+ 	hm1092->vblank = v4l2_ctrl_new_std(ctrl_hdlr, &hm1092_ctrl_ops,
+-					   V4L2_CID_VBLANK,
+-					   mode->vts - mode->height,
+-					   0xffff - mode->height, 1,
+-					   mode->vts - mode->height);
++					   V4L2_CID_VBLANK, vblank, vblank, 1,
++					   vblank);
+ 
+ 	hm1092->exposure = v4l2_ctrl_new_std(ctrl_hdlr, &hm1092_ctrl_ops,
+ 					     V4L2_CID_EXPOSURE,
+-- 
+2.56.1
+
