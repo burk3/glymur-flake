@@ -5,7 +5,7 @@
 }:
 
 # libcamera 0.8.0 with what the A16's HM1092 IR camera needs for
-# auto-exposed frames from the simple pipeline's software ISP:
+# auto-exposed frames from the simple pipeline's software ISP, or raw ones:
 #
 #   0001-0005  monochrome (R8/R10/R12/R16, CSI-2 packed R10/R12) support in
 #              the software ISP, CPU and GPU: Alain Cousinié's v8 1-5/6
@@ -22,8 +22,11 @@
 #              link flags cached at enumeration, which go stale when
 #              another process (the other camera on the shared CSID)
 #              changes them
+#   0013       the simple pipeline counts monochrome formats as raw, so a
+#              raw R10_CSI2P stream reaches the application unprocessed
+#              instead of becoming the software ISP's XRGB8888
 #
-# 0006-0012 were written with AI assistance. libcamera's AI policy does not
+# 0006-0013 were written with AI assistance. libcamera's AI policy does not
 # accept such contributions, so they are carried here only.
 #
 # The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
