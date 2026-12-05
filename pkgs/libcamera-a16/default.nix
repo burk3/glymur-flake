@@ -18,8 +18,12 @@
 #   0010       a closed-loop AGC simulation test for the HM1092
 #   0011       inaccessible flash sub-devices (the IR emitter, root only)
 #              no longer hide the cameras on their media device
+#   0012       the simple pipeline sets up its links without trusting the
+#              link flags cached at enumeration, which go stale when
+#              another process (the other camera on the shared CSID)
+#              changes them
 #
-# 0006-0011 were written with AI assistance. libcamera's AI policy does not
+# 0006-0012 were written with AI assistance. libcamera's AI policy does not
 # accept such contributions, so they are carried here only.
 #
 # The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
