@@ -16,8 +16,10 @@
 #   0008       an HM1092 tuning file for the software ISP (AGC constraints)
 #   0009       manual exposure and gain on raw-only streams
 #   0010       a closed-loop AGC simulation test for the HM1092
+#   0011       inaccessible flash sub-devices (the IR emitter, root only)
+#              no longer hide the cameras on their media device
 #
-# 0006-0010 were written with AI assistance. libcamera's AI policy does not
+# 0006-0011 were written with AI assistance. libcamera's AI policy does not
 # accept such contributions, so they are carried here only.
 #
 # The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
