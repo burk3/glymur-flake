@@ -75,6 +75,9 @@ that repository, not copied here.
 | `camera-0010-media-i2c-hm1092-add-Himax-HM1092-mono-NIR-sensor-dr` | upstream-posting, pending | https://lore.kernel.org/r/20260727131252.1580332-1-j@metarealtyinc.ca |
 | `camera-0011-media-i2c-hm1092-Add-ACPI-enumeration-and-the-19.2-M` | upstream-posting, pending | https://lore.kernel.org/r/b0d32a3b82eca233652f878b7ca91e4dc2d8e863.1791608336.git.j@metarealtyinc.ca |
 | `drm-msm-dp-hdr10-v2-11-cache-edp-link-caps` | upstream-posting, pending | <20261009-msm-dp-hdr10-v2-11-1835d4966da3@radxa.com> |
+| `drm-msm-fix-smmu-v5-01` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-1-a5b0b284aead@oss.qualcomm.com> |
+| `drm-msm-fix-smmu-v5-02` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-2-a5b0b284aead@oss.qualcomm.com> |
+| `drm-msm-fix-smmu-v5-03` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-3-a5b0b284aead@oss.qualcomm.com> |
 | `glymur-phy-v6-01` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-02` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-03` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |

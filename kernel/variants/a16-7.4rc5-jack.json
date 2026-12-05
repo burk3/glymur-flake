@@ -206,6 +206,9 @@
     "k74-jack-0024",
     "k74-jack-0025",
     "k74-jack-0026",
-    "k74-jack-0027"
+    "k74-jack-0027",
+    "drm-msm-fix-smmu-v5-01",
+    "drm-msm-fix-smmu-v5-02",
+    "drm-msm-fix-smmu-v5-03"
   ]
 }
