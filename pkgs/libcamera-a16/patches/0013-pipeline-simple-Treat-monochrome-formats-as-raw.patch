@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 21:00:15 -0800
+Subject: [PATCH 13/13] pipeline: simple: Treat monochrome formats as raw
+
+isRaw() only counts RAW-encoded pixel formats as raw streams. The
+monochrome formats (R8, R10, R10_CSI2P, R12, ...) are YUV-encoded in
+the pixel format table, so a raw stream request in one of them is
+handled as a processed stream: validate() replaces the format with the
+first output format of the converter or software ISP (XRGB8888 for the
+mono software ISP), and the application gets processed frames it
+didn't ask for. This was seen with the HM1092 IR sensor on the Zenbook
+A16 (libcamera 0.8.0, R10_CSI2P with StreamRole::Raw).
+
+Also treat a format as raw when BayerFormat maps it to the MONO order.
+This is what monochrome sensors capture, and they then follow the same
+raw paths as Bayer sensors: validate() pins them to the capture format
+and size, configure() makes them the raw stream, and buffers are
+imported on the video node instead of going through the software ISP.
+Processed streams are unaffected where the software ISP is used, as it
+only outputs RGB formats. Without a converter or software ISP, a mono
+stream was already captured unconverted, so only its classification
+changes. With a converter that can output a mono format, that format
+can no longer be requested as a processed stream.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/libcamera/pipeline/simple/simple.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 3879a7d..82f8e1a 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -33,6 +33,7 @@
+ #include <libcamera/property_ids.h>
+ #include <libcamera/stream.h>
+ 
++#include "libcamera/internal/bayer_format.h"
+ #include "libcamera/internal/camera.h"
+ #include "libcamera/internal/camera_manager.h"
+ #include "libcamera/internal/camera_sensor.h"
+@@ -270,8 +271,14 @@ static const SimplePipelineInfo supportedDevices[] = {
+ 
+ bool isRaw(const StreamConfiguration &cfg)
+ {
++	/*
++	 * Monochrome formats (R8, R10, R10_CSI2P, ...) are YUV-encoded, but
++	 * they are also what monochrome sensors capture: count them as raw
++	 * too, so that they can be captured without processing.
++	 */
+ 	return libcamera::PixelFormatInfo::info(cfg.pixelFormat).colourEncoding ==
+-	       libcamera::PixelFormatInfo::ColourEncodingRAW;
++		       libcamera::PixelFormatInfo::ColourEncodingRAW ||
++	       BayerFormat::fromPixelFormat(cfg.pixelFormat).order == BayerFormat::MONO;
+ }
+ 
+ } /* namespace */
+-- 
+2.56.1
+
