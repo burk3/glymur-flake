@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 19:46:18 -0800
+Subject: [PATCH 12/12] pipeline: simple: Don't trust cached link flags in
+ setupLinks()
+
+SimpleCameraData::setupLinks() decides which links to disable and
+whether to enable the pipeline link from MediaLink::flags(), which
+caches the flags read when the media device was enumerated. When
+another process changes the links of a shared media device after
+that, the cache is stale and configure() fails. This was seen on the
+Zenbook A16, where the IR and RGB sensors feed one CAMSS CSID, whose
+link_setup refuses to enable a sink link while another link into the
+CSID is enabled: another process had enabled the IR sensor's
+CSIPHY->CSID link, the cache still had it disabled, setupLinks()
+skipped disabling it, and enabling the RGB sensor's link then failed
+with EBUSY. The reverse case, a pipeline link the cache believes
+enabled but another process disabled, would leave the pipeline
+broken without an error.
+
+Disable every mutable link and enable the pipeline link without
+looking at the cached ENABLED flag. The kernel returns early when a
+link is set to the state it already has, so the extra
+MEDIA_IOC_SETUP_LINK calls are no-ops, and MediaLink::setEnabled()
+keeps the cache in sync with what it sets.
+---
+ src/libcamera/pipeline/simple/simple.cpp | 26 ++++++++++++++----------
+ 1 file changed, 15 insertions(+), 11 deletions(-)
+
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index eae1933..3879a7d 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -776,6 +776,12 @@ int SimpleCameraData::setupLinks()
+ 	 * need to process the link in the context of the sink entity, so
+ 	 * record the source link of the current entity as the sink link of the
+ 	 * next entity, and skip the first entity in the loop.
++	 *
++	 * Do not trust the cached link flags: they are read once, when the
++	 * media device is enumerated, and another process may have changed
++	 * the links since. Disable every mutable link and enable the pipeline
++	 * link regardless of the cached state. Setting a link to the state it
++	 * already has in the kernel is a no-op.
+ 	 */
+ 	MediaLink *sinkLink = nullptr;
+ 
+@@ -799,20 +805,18 @@ int SimpleCameraData::setupLinks()
+ 				if (link == sinkLink)
+ 					continue;
+ 
+-				if ((link->flags() & MEDIA_LNK_FL_ENABLED) &&
+-				    !(link->flags() & MEDIA_LNK_FL_IMMUTABLE)) {
+-					ret = link->setEnabled(false);
+-					if (ret < 0)
+-						return ret;
+-				}
++				if (link->flags() & MEDIA_LNK_FL_IMMUTABLE)
++					continue;
++
++				ret = link->setEnabled(false);
++				if (ret < 0)
++					return ret;
+ 			}
+ 		}
+ 
+-		if (!(sinkLink->flags() & MEDIA_LNK_FL_ENABLED)) {
+-			ret = sinkLink->setEnabled(true);
+-			if (ret < 0)
+-				return ret;
+-		}
++		ret = sinkLink->setEnabled(true);
++		if (ret < 0)
++			return ret;
+ 
+ 		sinkLink = e.sourceLink;
+ 	}
+-- 
+2.56.1
+
