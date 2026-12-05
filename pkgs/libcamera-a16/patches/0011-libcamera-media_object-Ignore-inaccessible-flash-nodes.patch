@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Fri, 4 Dec 2026 18:58:40 -0800
+Subject: [PATCH 11/11] libcamera: media_object: Ignore inaccessible flash
+ device nodes
+
+MediaEntity::setDeviceNode() requires read and write access to the
+device node of every entity in a media graph, and the device
+enumerator drops the whole media device when one check fails. A flash
+sub-device that is restricted on purpose then hides every camera on
+the same media device. This was seen on the Zenbook A16, where the
+HM1092 IR sensor links to its IR emitter (a v4l2-flash sub-device that
+only root may open) and an unprivileged user saw neither the IR nor
+the RGB camera.
+
+libcamera never opens flash entities: they are not on any data path
+and the camera sensor classes skip ancillary entities other than
+lenses. Leave an inaccessible flash entity without a device node,
+logged at debug level, instead of failing the media device. Other
+entities keep the existing error.
+---
+ src/libcamera/media_object.cpp | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/libcamera/media_object.cpp b/src/libcamera/media_object.cpp
+index 3e3772a..518ca80 100644
+--- a/src/libcamera/media_object.cpp
++++ b/src/libcamera/media_object.cpp
+@@ -417,6 +417,22 @@ int MediaEntity::setDeviceNode(const std::string &deviceNode)
+ 	int ret = ::access(deviceNode.c_str(), R_OK | W_OK);
+ 	if (ret < 0) {
+ 		ret = -errno;
++
++		/*
++		 * Flash sub-devices may be restricted on purpose, for instance
++		 * an IR emitter that only a privileged service may drive.
++		 * libcamera never opens flash entities, so leave the entity
++		 * without a device node instead of failing the whole media
++		 * device, which would hide its cameras.
++		 */
++		if (function_ == MEDIA_ENT_F_FLASH) {
++			LOG(MediaDevice, Debug)
++				<< "Flash device node " << deviceNode
++				<< " can't be accessed: " << strerror(-ret)
++				<< ", ignoring it";
++			return 0;
++		}
++
+ 		LOG(MediaDevice, Error)
+ 			<< "Device node " << deviceNode << " can't be accessed: "
+ 			<< strerror(-ret);
+-- 
+2.56.1
+
