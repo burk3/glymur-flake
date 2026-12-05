@@ -34,6 +34,19 @@ in
         defaultText = lib.literalExpression "pkgs.callPackage ../pkgs/libcamera-a16 { }";
         description = "The patched libcamera; its name must have the length of pkgs.libcamera's.";
       };
+
+      hideFromPipeWire = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Keep WirePlumber from publishing the IR camera. With the
+          monochrome software ISP libcamera offers it as a camera, and
+          PipeWire would hand apps a grey, unlit image. It also shares the
+          one CSID with the RGB webcam, so an app holding it blocks face
+          login. Face login uses libcamera (or the raw CAMSS path) directly
+          and is unaffected.
+        '';
+      };
     };
 
     tools.enable = lib.mkEnableOption ''
@@ -65,6 +78,20 @@ in
           newDependency = cfg.irLibcamera.package;
         }
       ];
+
+      # The libcamera camera ID of the HM1092 is its DT path. A disabled
+      # device gets no PipeWire nodes; WirePlumber's libcamera never
+      # acquires it.
+      services.pipewire.wireplumber.extraConfig."50-a16-hide-ir-camera" =
+        lib.mkIf cfg.irLibcamera.hideFromPipeWire
+          {
+            "monitor.libcamera.rules" = [
+              {
+                matches = [ { "api.libcamera.path" = "/base/soc@0/cci@ac15000/i2c-bus@0/camera@24"; } ];
+                actions.update-props."device.disabled" = true;
+              }
+            ];
+          };
     })
     (lib.mkIf cfg.tools.enable {
       environment.systemPackages = [
