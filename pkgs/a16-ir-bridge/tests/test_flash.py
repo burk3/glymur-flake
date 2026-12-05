@@ -1,3 +1,4 @@
+import os
 import struct
 
 import pytest
@@ -59,6 +60,25 @@ def test_no_flash_for_other_sensor():
     ents, nodes, anc = flash.parse_topology(ENTITIES, INTERFACES, LINKS)
     with pytest.raises(flash.FlashError):
         flash.find_flash(ents, nodes, anc, "ov02c10")
+
+
+def test_find_subdev_skips_media_directory(tmp_path, monkeypatch):
+    # /dev/media/by-path/ next to /dev/media0: the directory must not be
+    # opened as a media device (MEDIA_IOC_G_TOPOLOGY would fail ENOTTY).
+    (tmp_path / "media" / "by-path").mkdir(parents=True)
+    (tmp_path / "media0").touch()
+    opened = []
+
+    def read_topology(fd):
+        opened.append(os.readlink(f"/proc/self/fd/{fd}"))
+        return flash.parse_topology(ENTITIES, INTERFACES, LINKS)
+
+    monkeypatch.setattr(flash, "read_topology", read_topology)
+    monkeypatch.setattr(flash, "devnode", lambda major, minor: f"/dev/char/{major}:{minor}")
+    for pattern in ("media[0-9]*", "media*"):
+        opened.clear()
+        assert flash.find_flash_subdev("hm1092", str(tmp_path / pattern)) == "/dev/char/81:14"
+        assert opened == [str(tmp_path / "media0")]
 
 
 class FakeSubdev:

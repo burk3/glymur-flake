@@ -125,9 +125,13 @@ def devnode(major, minor):
     raise FlashError(f"no DEVNAME for char device {major}:{minor}")
 
 
-def find_flash_subdev(sensor_prefix="hm1092", media_glob="/dev/media*"):
+def find_flash_subdev(sensor_prefix="hm1092", media_glob="/dev/media[0-9]*"):
     """The /dev/v4l-subdevN of the flash LED linked to the sensor."""
     for media in sorted(glob.glob(media_glob)):
+        # udev's /dev/media/by-path/ is a directory: opening it works, the
+        # topology ioctl then fails with ENOTTY.
+        if os.path.isdir(media):
+            continue
         fd = os.open(media, os.O_RDONLY | os.O_CLOEXEC)
         try:
             ents, nodes, anc = read_topology(fd)
