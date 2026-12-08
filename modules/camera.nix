@@ -22,8 +22,9 @@ in
       enable = lib.mkEnableOption ''
         libcamera with auto exposure for the HM1092 IR camera: monochrome
         support in the software ISP (8-bit grey frames, as RGB with equal
-        channels), an HM1092 sensor helper and tuning file for its AGC, and
-        manual exposure/gain on raw streams (pkgs/libcamera-a16). It replaces
+        channels), an HM1092 sensor helper and tuning file for its AGC,
+        manual exposure/gain on raw streams, and a calibrated tuning file for
+        the OV02C10 RGB webcam (pkgs/libcamera-a16). It replaces
         libcamera in the whole system closure (system.replaceDependencies),
         so PipeWire, GStreamer and the Python bindings get it without
         rebuilding them
