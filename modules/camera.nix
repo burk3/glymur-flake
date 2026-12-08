@@ -30,10 +30,28 @@ in
         rebuilding them
       '';
 
+      rgbDenoise = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          GPU noise reduction for the OV02C10 RGB webcam: an edge-preserving
+          luma and chroma filter pass in the software ISP, its strength
+          following a noise model of the sensor at the current analogue
+          gain (the tuning file's Denoise section). Only the GPU software
+          ISP; the IR camera's monochrome path is unchanged. Sets the default
+          `package`; a custom `package` must set it itself (libcamera-a16's
+          `denoise` argument).
+        '';
+      };
+
       package = lib.mkOption {
         type = lib.types.package;
-        default = pkgs.callPackage ../pkgs/libcamera-a16 { };
-        defaultText = lib.literalExpression "pkgs.callPackage ../pkgs/libcamera-a16 { }";
+        default = pkgs.callPackage ../pkgs/libcamera-a16 { denoise = cfg.irLibcamera.rgbDenoise; };
+        defaultText = lib.literalExpression ''
+          pkgs.callPackage ../pkgs/libcamera-a16 {
+            denoise = config.hardware.asus-zenbook-a16.camera.irLibcamera.rgbDenoise;
+          }
+        '';
         description = "The patched libcamera; its name must have the length of pkgs.libcamera's.";
       };
 

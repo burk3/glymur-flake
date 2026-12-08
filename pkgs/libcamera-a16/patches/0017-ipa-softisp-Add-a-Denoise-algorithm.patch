@@ -1,0 +1,257 @@
+From d60df3c3969271431a1c6ac3c1f6ba04e0ac1019 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Tue, 8 Dec 2026 00:04:32 -0800
+Subject: [PATCH 17/18] ipa: softisp: Add a Denoise algorithm
+
+The GPU debayer's noise reduction pass needs the sensor's raw noise at
+the current analogue gain. Add an algorithm that reads a noise model
+from a Denoise tuning section,
+
+  variance = shot * gain * level + read[0] + read[1] * gain
+             + read[2] * gain^2
+
+(level and variance in units of the black-subtracted full scale, as
+measured from the temporal noise of covered-lens and flat-field
+frames), a demosaic factor for the variance the debayer's interpolation
+averages away, and the luma and chroma strengths, and fills in the
+DebayerParams noise fields every frame. It adds the quantisation noise
+of the GPU debayer, which reads the 8 most significant bits of a pixel.
+
+The gain is the last processed frame's (the gain a frame was exposed
+with is known only after it has been processed), or the AGC's before
+the first one. Without a camera sensor helper the analogue gain is a
+sensor specific code, not a gain, so the algorithm then disables noise
+reduction with a warning. Without a Denoise section nothing changes.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ipa/softisp/algorithms/denoise.cpp | 146 +++++++++++++++++++++++++
+ src/ipa/softisp/algorithms/denoise.h   |  48 ++++++++
+ src/ipa/softisp/algorithms/meson.build |   1 +
+ 3 files changed, 195 insertions(+)
+ create mode 100644 src/ipa/softisp/algorithms/denoise.cpp
+ create mode 100644 src/ipa/softisp/algorithms/denoise.h
+
+diff --git a/src/ipa/softisp/algorithms/denoise.cpp b/src/ipa/softisp/algorithms/denoise.cpp
+new file mode 100644
+index 0000000..4f5a99a
+--- /dev/null
++++ b/src/ipa/softisp/algorithms/denoise.cpp
+@@ -0,0 +1,146 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Noise reduction
++ */
++
++#include "denoise.h"
++
++#include <errno.h>
++#include <vector>
++
++#include <libcamera/base/log.h>
++
++namespace libcamera {
++
++namespace ipa::softisp::algorithms {
++
++LOG_DEFINE_CATEGORY(IPASoftIspDenoise)
++
++/**
++ * \class Denoise
++ * \brief Noise reduction parameters for the GPU software ISP
++ *
++ * The GPU debayer's noise reduction pass (denoise.frag) needs the sensor's
++ * raw noise at the current analogue gain; it derives the noise of each
++ * output pixel from it and the white balance, lens shading and colour
++ * correction gains it applied. This algorithm takes the sensor's noise
++ * model from the tuning file:
++ *
++ *   variance = shot * gain * level + read[0] + read[1] * gain
++ *              + read[2] * gain^2
++ *
++ * with the level and the variance in units of the black-subtracted full
++ * scale (temporal noise of raw frames: covered-lens frames give read(gain),
++ * flat fields shot), and the filter strengths:
++ *
++ * \code{.yaml}
++ * - Denoise:
++ *     shot: 1.25e-4
++ *     read: [ 9.2e-8, 1.7e-7, 2.4e-8 ]
++ *     # the demosaic's averaging, scales the noise variance (optional)
++ *     demosaic: 0.6
++ *     # range sigmas in multiples of the noise, 0 disables a filter
++ *     luma: 1.0
++ *     chroma: 3.0
++ * \endcode
++ *
++ * Without a Denoise section, or with the CPU debayer, there is no noise
++ * reduction. The analogue gain must be real, so the algorithm needs a
++ * camera sensor helper.
++ */
++
++int Denoise::init([[maybe_unused]] IPAContext &context,
++		  const ValueNode &tuningData)
++{
++	auto shot = tuningData["shot"].get<double>();
++	auto read = tuningData["read"].get<std::vector<double>>();
++	if (!shot || *shot <= 0.0 || !read || read->empty() || read->size() > 3) {
++		LOG(IPASoftIspDenoise, Error)
++			<< "Denoise needs 'shot' > 0 and 'read' with 1 to 3 coefficients";
++		return -EINVAL;
++	}
++
++	shot_ = *shot;
++	read_ = {};
++	for (size_t i = 0; i < read->size(); i++)
++		read_[i] = (*read)[i];
++	demosaic_ = tuningData["demosaic"].get<double>(1.0);
++	luma_ = tuningData["luma"].get<float>(1.0f);
++	chroma_ = tuningData["chroma"].get<float>(3.0f);
++
++	if (demosaic_ <= 0.0 || luma_ < 0.0f || chroma_ < 0.0f) {
++		LOG(IPASoftIspDenoise, Error)
++			<< "Denoise: 'demosaic' must be > 0, 'luma' and 'chroma' >= 0";
++		return -EINVAL;
++	}
++
++	LOG(IPASoftIspDenoise, Debug)
++		<< "Noise model shot " << shot_ << " read " << read_[0] << ", "
++		<< read_[1] << ", " << read_[2] << "; strength luma " << luma_
++		<< " chroma " << chroma_;
++
++	return 0;
++}
++
++int Denoise::configure(IPAContext &context,
++		       [[maybe_unused]] const IPAConfigInfo &configInfo)
++{
++	enabled_ = static_cast<bool>(context.camHelper);
++	if (!enabled_)
++		LOG(IPASoftIspDenoise, Warning)
++			<< "No camera sensor helper: the analogue gain is unknown, noise reduction disabled";
++
++	gain_.reset();
++
++	return 0;
++}
++
++void Denoise::prepare([[maybe_unused]] IPAContext &context,
++		      [[maybe_unused]] const uint32_t frame,
++		      IPAFrameContext &frameContext,
++		      DebayerParams *params)
++{
++	if (!enabled_) {
++		params->denoiseLuma = 0.0f;
++		params->denoiseChroma = 0.0f;
++		return;
++	}
++
++	/*
++	 * The gain this frame was exposed with is only known after it has
++	 * been processed: use the last frame's, or the gain the AGC asked for
++	 * before the first one.
++	 */
++	double gain = gain_.value_or(frameContext.agc.gain);
++	if (!(gain > 0.0))
++		gain = 1.0;
++
++	/*
++	 * The GPU debayer reads the 8 most significant bits of the pixels: add
++	 * the quantisation noise of that step, 1/256 of the full scale.
++	 */
++	constexpr double kQuantisation = 1.0 / (256.0 * 256.0 * 12.0);
++	const double read = read_[0] + read_[1] * gain + read_[2] * gain * gain +
++			    kQuantisation;
++
++	params->noiseShot = demosaic_ * shot_ * gain;
++	params->noiseRead = demosaic_ * read;
++	params->denoiseLuma = luma_;
++	params->denoiseChroma = chroma_;
++}
++
++void Denoise::process([[maybe_unused]] IPAContext &context,
++		      [[maybe_unused]] const uint32_t frame,
++		      IPAFrameContext &frameContext,
++		      [[maybe_unused]] const SwIspStats *stats,
++		      [[maybe_unused]] ControlList &metadata)
++{
++	if (frameContext.sensor.gain > 0.0)
++		gain_ = frameContext.sensor.gain;
++}
++
++REGISTER_IPA_ALGORITHM(Denoise, "Denoise")
++
++} /* namespace ipa::softisp::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/softisp/algorithms/denoise.h b/src/ipa/softisp/algorithms/denoise.h
+new file mode 100644
+index 0000000..b673b87
+--- /dev/null
++++ b/src/ipa/softisp/algorithms/denoise.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Noise reduction
++ */
++
++#pragma once
++
++#include <array>
++#include <optional>
++
++#include "algorithm.h"
++
++namespace libcamera {
++
++namespace ipa::softisp::algorithms {
++
++class Denoise : public Algorithm
++{
++public:
++	Denoise() = default;
++	~Denoise() = default;
++
++	int init(IPAContext &context, const ValueNode &tuningData) override;
++	int configure(IPAContext &context,
++		      const IPAConfigInfo &configInfo) override;
++	void prepare(IPAContext &context,
++		     const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     DebayerParams *params) override;
++	void process(IPAContext &context, const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     const SwIspStats *stats,
++		     ControlList &metadata) override;
++
++private:
++	double shot_ = 0.0;
++	std::array<double, 3> read_ = {};
++	double demosaic_ = 1.0;
++	float luma_ = 0.0f;
++	float chroma_ = 0.0f;
++
++	bool enabled_ = false;
++	std::optional<double> gain_;
++};
++
++} /* namespace ipa::softisp::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/softisp/algorithms/meson.build b/src/ipa/softisp/algorithms/meson.build
+index d98f4b1..f966d02 100644
+--- a/src/ipa/softisp/algorithms/meson.build
++++ b/src/ipa/softisp/algorithms/meson.build
+@@ -6,5 +6,6 @@ softisp_ipa_algorithms = files([
+     'agc.cpp',
+     'blc.cpp',
+     'ccm.cpp',
++    'denoise.cpp',
+     'lsc.cpp',
+ ])
+-- 
+2.56.1
+

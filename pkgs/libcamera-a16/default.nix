@@ -1,5 +1,8 @@
 {
   lib,
+  # The RGB webcam's noise reduction: false drops the OV02C10 tuning file's
+  # Denoise section (0018), so the GPU noise reduction pass stays off.
+  denoise ? true,
   libcamera,
   fetchFromGitLab,
 }:
@@ -30,8 +33,18 @@
 #              with a ColorChecker on the A16's module
 #   0015       an OV02C10 camera sensor helper (gain = code / 16, black
 #              level), so its AGC is AgcMeanLuminance with real gains
+#   0016       a noise reduction pass in the GPU debayer (denoise.frag:
+#              edge-preserving luma and chroma filters in YCbCr, strengths
+#              in multiples of a per-pixel noise model); off unless an IPA
+#              enables it, never for monochrome input or on the CPU
+#   0017       a soft ISP Denoise algorithm: the sensor noise model and
+#              strengths from the tuning file, scaled to the analogue gain
+#              (needs a camera sensor helper)
+#   0018       a Denoise section in the OV02C10 tuning file (noise model
+#              from the same module's dark and flat frames); left out with
+#              denoise = false (camera.irLibcamera.rgbDenoise)
 #
-# 0006-0015 were written with AI assistance. libcamera's AI policy does not
+# 0006-0018 were written with AI assistance. libcamera's AI policy does not
 # accept such contributions, so they are carried here only.
 #
 # The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
@@ -54,7 +67,11 @@ else
       hash = "sha256-HPQZEzxH1QqmNpMVvKeYl2o7rxfNNP+npCyzYHYyFP8=";
     };
 
-    patches = (old.patches or [ ]) ++ lib.filesystem.listFilesRecursive ./patches;
+    patches =
+      (old.patches or [ ])
+      ++ lib.filter (p: denoise || p != ./patches/0018-ipa-softisp-ov02c10-Enable-noise-reduction.patch) (
+        lib.filesystem.listFilesRecursive ./patches
+      );
 
     mesonFlags = (lib.filter (f: !lib.hasPrefix "-Dtest=" f) old.mesonFlags) ++ [
       (lib.mesonBool "test" true)

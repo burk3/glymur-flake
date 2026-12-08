@@ -1,0 +1,64 @@
+From 1edb861c4e73b3cd0eb8b1388e07d804d33a5dae Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Tue, 8 Dec 2026 00:04:32 -0800
+Subject: [PATCH 18/18] ipa: softisp: ov02c10: Enable noise reduction
+
+Add a Denoise section to the OV02C10 tuning file, from covered-lens
+frames at 1x-15.5x gain (read noise 0.52 to 2.8 DN at 10 bits, within
+3% of the model at every gain) and flat fields at 2700 and 6500 K
+(shot coefficient 1.25e-4 per unit gain: about 8000 electrons full
+well at 1x; it falls from 1.40e-4 at 1x to 1.05e-4 at 15.5x, so the
+analogue gain at high codes is a little below code / 16). With the
+demosaic factor 0.6, the shader's noise model predicts the output
+noise measured on the flats within 15%, in the centre and the corners.
+
+Strengths: luma 1.0, chroma 3.0 (range sigmas in multiples of the
+noise). On ColorChecker frames at 8x gain this lowers the noise in the
+patches from Y' 3.7, Cb 13.1, Cr 5.2 to 1.9, 3.4, 1.4 (8-bit codes,
+2700 K) and from 3.9, 7.5, 5.9 to 2.1, 2.0, 1.5 (6500 K); the mean
+CIEDE2000 to the references goes from 4.54 to 4.41 (2700 K) and 3.05
+to 3.03 (6500 K).
+
+Needs the OV02C10 camera sensor helper, for real analogue gains.
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ipa/softisp/data/ov02c10.yaml | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/src/ipa/softisp/data/ov02c10.yaml b/src/ipa/softisp/data/ov02c10.yaml
+index 09f8d90..ebd45c5 100644
+--- a/src/ipa/softisp/data/ov02c10.yaml
++++ b/src/ipa/softisp/data/ov02c10.yaml
+@@ -9,6 +9,8 @@
+ # correction matrices from an X-Rite/Calibrite ColorChecker Classic under a
+ # Ra >= 95 LED lamp at 2700-6500 K, fitted from raw captures (CCM rows sum
+ # to 1, minimising the mean CIEDE2000: 1.9 at 6500 K to 2.9 at 2700 K).
++# Noise model for the GPU noise reduction from covered-lens and flat-field
++# frames of the same module at 1x-15.5x gain.
+ version: 1
+ algorithms:
+   - BlackLevel:
+@@ -209,4 +211,16 @@ algorithms:
+           offsets: [ 0, 0, 0 ]
+   - Adjust:
+   - Agc:
++  - Denoise:
++      # Raw temporal noise from covered-lens and flat-field frames,
++      # variance in units of the black-subtracted full scale:
++      # shot * gain * level + read[0] + read[1] * gain + read[2] * gain^2
++      shot: 1.253e-04
++      read: [ 9.161e-08, 1.736e-07, 2.423e-08 ]
++      # Variance left after the demosaic's interpolation (measured)
++      demosaic: 0.6
++      # Range sigmas of the luma and chroma filters, in multiples
++      # of the noise
++      luma: 1.0
++      chroma: 3.0
+ ...
+-- 
+2.56.1
+
