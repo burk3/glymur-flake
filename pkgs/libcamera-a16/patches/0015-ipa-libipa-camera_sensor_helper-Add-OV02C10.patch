@@ -1,0 +1,50 @@
+From ebe33de30d36f9af902bd9312ade84a524a86d90 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Mon, 7 Dec 2026 23:15:38 -0800
+Subject: [PATCH 15/15] ipa: libipa: camera_sensor_helper: Add OV02C10
+
+Without a camera sensor helper the soft ISP runs the OV02C10 with AgcMSV,
+which ignores the tuning file's Agc section, takes the analogue gain code
+(16 to 248) for the gain, and has no default black level.
+
+The OV02C10 driver writes the analogue gain code shifted left by 4 into
+register 0x3508, whose high byte is the integer part of the gain: gain =
+code / 16, 1x at 0x10 to 15.5x at 0xf8. Dark frames on the ASUS Zenbook
+A16's module measure a black level of 64 at 10 bits at every gain, the
+sensor's BLC target (0x40).
+
+Local carry for the ASUS Zenbook A16, written with AI assistance: not
+for submission to libcamera, whose AI policy does not accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ipa/libipa/camera_sensor_helper.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index c049948c..5c804e44 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -751,6 +751,19 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov01a10", CameraSensorHelperOv01a10)
+ 
++class CameraSensorHelperOv02c10 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv02c10()
++	{
++		/* From dark frame measurement: 0x40 at 10bits. */
++		blackLevel_ = 4096;
++		/* Register 0x3508 holds the code << 4: 0x10 is 1x, 0xf8 15.5x. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 16 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov02c10", CameraSensorHelperOv02c10)
++
+ class CameraSensorHelperOv08d10 : public CameraSensorHelper
+ {
+ public:
+-- 
+2.56.1
+

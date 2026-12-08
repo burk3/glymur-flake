@@ -28,8 +28,10 @@
 #   0014       an OV02C10 tuning file for the software ISP (the RGB webcam:
 #              black level, AWB, lens shading, colour correction), measured
 #              with a ColorChecker on the A16's module
+#   0015       an OV02C10 camera sensor helper (gain = code / 16, black
+#              level), so its AGC is AgcMeanLuminance with real gains
 #
-# 0006-0014 were written with AI assistance. libcamera's AI policy does not
+# 0006-0015 were written with AI assistance. libcamera's AI policy does not
 # accept such contributions, so they are carried here only.
 #
 # The build runs libcamera's "ipa" test suite (0006 and 0010 add to it).
