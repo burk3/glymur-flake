@@ -39,34 +39,11 @@ Options live under `hardware.asus-zenbook-a16`:
 | `wifi.unloadAcrossSuspend` | true | ath12k resume workaround |
 | `edpRetrain.enable` | true | eDP link-training recovery |
 | `camera.tools.enable` | off | `cam`, `qcam`, v4l-utils (the webcam itself needs no option) |
-| `camera.irLibcamera.*` | off | patched libcamera (IR camera AE, RGB webcam tuning and noise reduction); see below |
 | `irEmitter.stage`, `howdy.*` | off | IR camera face login |
 | `irEmitter.v4l2Flash` | off | the emitter as the IR sensor's V4L2 flash sub-device (`flash-leds`; first-light currents) |
 | `usbWakeup.disabledControllers` | all three | USB wakeup off for s2idle |
 | `inference.*` | off | llama-server on the CDSP (Hexagon NPU): web UI, OpenAI API, your model presets |
 | `tpm.enable` | true | the firmware TPM (`/dev/tpm0`, `/dev/tpmrm0`) over QSEECOM; systemd's TPM2 units stay off unless you enable them |
-
-### Patched libcamera without IFD
-
-`camera.irLibcamera.enable` puts `pkgs/libcamera-a16` in the system. By
-default it swaps it into the closure with `system.replaceDependencies`,
-which needs import-from-derivation (IFD): an evaluator with
-`allow-import-from-derivation = false`, such as Hydra, fails on it
-(`cannot build '…-references.nix.drv^out' during evaluation`). Instead, add
-the overlay to the nixpkgs of the A16 host, and only that host:
-
-```nix
-nixpkgs.overlays = [ glymur-flake.overlays.libcamera-a16 ];
-```
-
-`pkgs.libcamera` is then the patched one and the module adds no
-replacement. The cost: libcamera's dependents (PipeWire, WirePlumber,
-GStreamer plugins, ...) are rebuilt on aarch64 after every nixpkgs bump,
-so applying the overlay to other hosts would rebuild them there too.
-`camera.irLibcamera.rgbDenoise` has no effect with the overlay; to turn the
-noise reduction off, add
-`final: prev: { libcamera = prev.libcamera.override { denoise = false; }; }`
-after it.
 
 ## Firmware
 

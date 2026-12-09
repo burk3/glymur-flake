@@ -99,16 +99,6 @@
           }
         ];
       };
-
-      # The example with camera.irLibcamera and overlays.libcamera-a16.
-      exampleIrLibcameraOverlay = example.extendModules {
-        modules = [
-          {
-            hardware.asus-zenbook-a16.camera.irLibcamera.enable = true;
-            nixpkgs.overlays = [ self.overlays.libcamera-a16 ];
-          }
-        ];
-      };
     in
     {
       nixosModules = {
@@ -124,19 +114,6 @@
         # The observer host side: the a16-obs container (serial owner,
         # heartbeat/netconsole sinks, metrics) and the a16 CLI.
         observer-host = ./modules/observer-host.nix;
-      };
-
-      # libcamera-a16 as pkgs.libcamera, so libcamera's dependents are built
-      # against it and camera.irLibcamera needs no replaceDependencies (which
-      # is import-from-derivation). Apply it to the A16 host's nixpkgs only:
-      # it rebuilds PipeWire, WirePlumber, GStreamer plugins and the rest.
-      # libcamera = prev.libcamera: the package patches the libcamera it is
-      # given; callPackage would hand it this overlay's own result.
-      overlays = {
-        libcamera-a16 = final: prev: {
-          libcamera = final.callPackage ./pkgs/libcamera-a16 { libcamera = prev.libcamera; };
-        };
-        default = self.overlays.libcamera-a16;
       };
 
       # The nixpkgs this flake is tested with; pass it as
@@ -186,18 +163,6 @@
         example-eval = nixpkgs.legacyPackages.${system}.writeText "example-toplevel" (
           builtins.unsafeDiscardStringContext example.config.system.build.toplevel.drvPath
         );
-        # With the overlay, irLibcamera adds no replaceDependencies (no IFD)
-        # and no warnings.
-        ir-libcamera-overlay-eval =
-          let
-            c = exampleIrLibcameraOverlay.config;
-          in
-          if c.system.replaceDependencies.replacements == [ ] && c.warnings == example.config.warnings then
-            nixpkgs.legacyPackages.${system}.writeText "ir-libcamera-overlay-toplevel" (
-              builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath
-            )
-          else
-            throw "overlays.libcamera-a16: camera.irLibcamera still adds replaceDependencies or warns";
       } // lib.optionalAttrs (system == "x86_64-linux") {
         # The router, sandbox and OpenAI API with nixpkgs' CPU llama-cpp and
         # a tiny model (no NPU, no large download).

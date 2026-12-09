@@ -82,13 +82,4 @@ else
       "--suite"
       "ipa"
     ];
-
-    # Marks the patched libcamera (survives .override and .overrideAttrs):
-    # modules/camera.nix skips replaceDependencies when pkgs.libcamera has
-    # it, i.e. when overlays.libcamera-a16 is applied.
-    passthru = (old.passthru or { }) // {
-      a16 = {
-        inherit denoise;
-      };
-    };
   })
