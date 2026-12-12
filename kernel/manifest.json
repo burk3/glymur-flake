@@ -29,21 +29,6 @@
     "url": null,
     "via": "fixitfoundry"
   },
-  "0002-phy-qcom-edp-split-power-on-sequencing-by-PHY-versio": {
-    "author": "Bjorn Andersson <bjorn.andersson@oss.qualcomm.com>",
-    "commit": null,
-    "input": "patches/rc5-20261013/0002-phy-qcom-edp-split-power-on-sequencing-by-PHY-versio.patch",
-    "kconfig": [],
-    "kind": "upstream-posting",
-    "license": "GPL-2.0-only",
-    "messageId": null,
-    "notForUpstream": false,
-    "ownerSignoff": false,
-    "status": "pending",
-    "subject": "[PATCH 02/24] phy: qcom: edp: split power-on sequencing by PHY",
-    "url": null,
-    "via": "fixitfoundry"
-  },
   "0003-clk-qcom-gcc-glymur-Use-PWRSTS_RET_ON-flag-for-USB-GDSCs": {
     "author": "Jagadeesh Kona <jagadeesh.kona@oss.qualcomm.com>",
     "commit": null,
@@ -57,21 +42,6 @@
     "status": "pending",
     "subject": "[PATCH] FROMLIST: clk: qcom: gcc-glymur: Use PWRSTS_RET_ON flag for",
     "url": "https://lore.kernel.org/all/20261016-glymur-usb-ret-on-v1-1-1790a523fd9c@oss.qualcomm.com/",
-    "via": "fixitfoundry"
-  },
-  "0003-phy-qcom-edp-update-v8-power-on-programming-sequence": {
-    "author": "Bjorn Andersson <bjorn.andersson@oss.qualcomm.com>",
-    "commit": null,
-    "input": "patches/rc5-20261013/0003-phy-qcom-edp-update-v8-power-on-programming-sequence.patch",
-    "kconfig": [],
-    "kind": "upstream-posting",
-    "license": "GPL-2.0-only",
-    "messageId": null,
-    "notForUpstream": false,
-    "ownerSignoff": false,
-    "status": "pending",
-    "subject": "[PATCH 03/24] phy: qcom: edp: update v8 power-on programming sequence",
-    "url": null,
     "via": "fixitfoundry"
   },
   "0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2": {
@@ -1535,6 +1505,36 @@
     "url": "https://lore.kernel.org/all/20261024-fd-kms-fix-smmu-v5-3-a5b0b284aead@oss.qualcomm.com/",
     "via": null
   },
+  "glymur-edp-phy-v2-01": {
+    "author": "Bjorn Andersson <bjorn.andersson@oss.qualcomm.com>",
+    "commit": null,
+    "file": "glymur-edp-phy-v2-01.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261207-glymur-edp-phy-v2-1-8248f71f56d2@oss.qualcomm.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH v2 1/2] phy: qcom: edp: split power-on sequencing by PHY version",
+    "url": "https://lore.kernel.org/all/20261207-glymur-edp-phy-v2-1-8248f71f56d2@oss.qualcomm.com/",
+    "via": null
+  },
+  "glymur-edp-phy-v2-02": {
+    "author": "Bjorn Andersson <bjorn.andersson@oss.qualcomm.com>",
+    "commit": null,
+    "file": "glymur-edp-phy-v2-02.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261207-glymur-edp-phy-v2-2-8248f71f56d2@oss.qualcomm.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH v2 2/2] phy: qcom: edp: update v8 power-on programming sequence",
+    "url": "https://lore.kernel.org/all/20261207-glymur-edp-phy-v2-2-8248f71f56d2@oss.qualcomm.com/",
+    "via": null
+  },
   "glymur-phy-v6-01": {
     "author": "Ritesh Kumar <ritesh.kumar@oss.qualcomm.com>",
     "commit": null,
@@ -2148,22 +2148,6 @@
     "ownerSignoff": false,
     "status": "lab",
     "subject": "[PATCH] NOT-FOR-UPSTREAM: LAB-ONLY: drm/msm/dp: link training fault injection",
-    "url": null,
-    "via": null
-  },
-  "phy-qcom-edp-v8-firmware-end-values": {
-    "author": "Burke Cates <burke.cates@gmail.com>",
-    "commit": null,
-    "file": "phy-qcom-edp-v8-firmware-end-values.patch",
-    "kconfig": [],
-    "kind": "local",
-    "license": "GPL-2.0-only",
-    "messageId": null,
-    "notForUpstream": true,
-    "note": "values from a public reply on Bjorn Andersson's v1 eDP v8 series; carried until the next revision",
-    "ownerSignoff": false,
-    "status": "local",
-    "subject": "[PATCH] NOT-FOR-UPSTREAM: phy: qcom: edp: end v8 power-on with the values UEFI leaves",
     "url": null,
     "via": null
   },

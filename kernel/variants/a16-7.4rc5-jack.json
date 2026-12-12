@@ -43,8 +43,8 @@
   ],
   "patches": [
     "0001-drm-msm-dp-make-the-eDP-1.4-LINK_RATE_SET-path-actua",
-    "0002-phy-qcom-edp-split-power-on-sequencing-by-PHY-versio",
-    "0003-phy-qcom-edp-update-v8-power-on-programming-sequence",
+    "glymur-edp-phy-v2-01",
+    "glymur-edp-phy-v2-02",
     "0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2",
     "0005-wifi-carry-proven-A16-QCC2072-baseline-into-audio-te",
     "0010-LOCAL-EXPERIMENT-preserve-test4-SoundWire-compatibil",
@@ -177,7 +177,6 @@
     "ath12k-lli-v4-0010",
     "ath12k-lli-v4-0011",
     "drm-msm-dp-skip-link-teardown-after-failed-enable",
-    "phy-qcom-edp-v8-firmware-end-values",
     "asoc-qcom-q6apm-dai-period-work",
     "asoc-qcom-q6apm-dai-suspend-capture-reads",
     "k74-jack-0001",

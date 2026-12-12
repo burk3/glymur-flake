@@ -19,9 +19,7 @@ that repository, not copied here.
 
 | Patch | Kind | Message-ID / commit |
 |---|---|---|
-| `0002-phy-qcom-edp-split-power-on-sequencing-by-PHY-versio` | upstream-posting, pending | (source to be filled in) |
 | `0003-clk-qcom-gcc-glymur-Use-PWRSTS_RET_ON-flag-for-USB-GDSCs` | upstream-posting, pending | https://lore.kernel.org/all/20261016-glymur-usb-ret-on-v1-1-1790a523fd9c@oss.qualcomm.com/ |
-| `0003-phy-qcom-edp-update-v8-power-on-programming-sequence` | upstream-posting, pending | (source to be filled in) |
 | `0004-phy-qualcomm-phy-qcom-eusb2-repeater-Fix-SMB-Power-leakage` | upstream-posting, pending | https://lore.kernel.org/all/20260917-smb-repeater-power-leakage-v1-1-6d7311c3c03e@oss.qualcomm.com/ |
 | `0005-usb-typec-ucsi-ucsi_glink-Prevent-suspend-during-UCSI-notification` | upstream-posting, pending | https://lore.kernel.org/all/20260710-ucsi_glink_wakeup-v1-1-7d97ea628d92@oss.qualcomm.com/ |
 | `0006-usb-dwc3-qcom-Add-support-to-skip-phy-management-by-USB-core` | upstream-posting, pending | https://lore.kernel.org/all/20260914-xhci-skip-phy-init-v1-1-9c46b31a5a39@oss.qualcomm.com/ |
@@ -78,6 +76,8 @@ that repository, not copied here.
 | `drm-msm-fix-smmu-v5-01` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-1-a5b0b284aead@oss.qualcomm.com> |
 | `drm-msm-fix-smmu-v5-02` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-2-a5b0b284aead@oss.qualcomm.com> |
 | `drm-msm-fix-smmu-v5-03` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-3-a5b0b284aead@oss.qualcomm.com> |
+| `glymur-edp-phy-v2-01` | upstream-posting, pending | <20261207-glymur-edp-phy-v2-1-8248f71f56d2@oss.qualcomm.com> |
+| `glymur-edp-phy-v2-02` | upstream-posting, pending | <20261207-glymur-edp-phy-v2-2-8248f71f56d2@oss.qualcomm.com> |
 | `glymur-phy-v6-01` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-02` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-03` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
@@ -174,7 +174,6 @@ that repository, not copied here.
 - `k74-jack-0027`
 - `msm-dp-edp-link-training-retry`
 - `msm-dp-lab-lt-fault-injection`
-- `phy-qcom-edp-v8-firmware-end-values`
 - `phy-qcom-qmp-combo-dp-poweron-diag`
 - `rtc-qcom-glink-tad-wake-alarm`
 - `rtc-qcom-glink-use-soccp-gio-time`
