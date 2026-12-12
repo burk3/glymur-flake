@@ -110,6 +110,7 @@ that repository, not copied here.
 | `k74-jack-0021` | upstream-posting, pending | (source to be filled in) |
 | `lpass-lpi-system-sleep-v2-1` | upstream-posting, pending | (source to be filled in) |
 | `lpass-lpi-system-sleep-v2-2` | upstream-posting, pending | (source to be filled in) |
+| `phy-qcom-qmp-combo-dp-only-usb-pcs-v3` | upstream-posting, pending | <20261103135051.1668-1-26rote@gmail.com> |
 | `phy-qcom-qmp-combo-glymur-usb3-settings-konrad` | upstream-posting, pending | <76e97352-3a54-40de-8ef0-eef0ca27ca73@oss.qualcomm.com> |
 | `pm8010-v3-1` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |
 | `pm8010-v3-2` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |

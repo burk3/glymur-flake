@@ -2511,5 +2511,20 @@
     "subject": "[PATCH] NOT-FOR-UPSTREAM: soundwire: qcom: don't let a no-ALERT status read hide ALERT",
     "url": null,
     "via": null
+  },
+  "phy-qcom-qmp-combo-dp-only-usb-pcs-v3": {
+    "author": "Joonhoe Kim <26rote@gmail.com>",
+    "commit": null,
+    "file": "phy-qcom-qmp-combo-dp-only-usb-pcs-v3.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261103135051.1668-1-26rote@gmail.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH v3] phy: qcom: qmp-combo: Leave the USB PCS alone in DP-only mode",
+    "url": "https://lore.kernel.org/all/20261103135051.1668-1-26rote@gmail.com/",
+    "via": null
   }
 }
