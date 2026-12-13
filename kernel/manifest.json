@@ -2526,5 +2526,20 @@
     "subject": "[PATCH v3] phy: qcom: qmp-combo: Leave the USB PCS alone in DP-only mode",
     "url": "https://lore.kernel.org/all/20261103135051.1668-1-26rote@gmail.com/",
     "via": null
+  },
+  "drm-msm-dpu-wait-released-sspp": {
+    "author": "Burke Cates <burke.cates@gmail.com>",
+    "commit": null,
+    "file": "drm-msm-dpu-wait-released-sspp.patch",
+    "kconfig": [],
+    "kind": "local",
+    "license": "GPL-2.0-only",
+    "messageId": null,
+    "notForUpstream": true,
+    "ownerSignoff": false,
+    "status": "local",
+    "subject": "[PATCH] NOT-FOR-UPSTREAM: drm/msm/dpu: wait for an SSPP released by another CRTC",
+    "url": null,
+    "via": null
   }
 }

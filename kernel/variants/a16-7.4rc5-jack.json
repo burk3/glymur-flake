@@ -209,6 +209,7 @@
     "drm-msm-fix-smmu-v5-01",
     "drm-msm-fix-smmu-v5-02",
     "drm-msm-fix-smmu-v5-03",
-    "phy-qcom-qmp-combo-dp-only-usb-pcs-v3"
+    "phy-qcom-qmp-combo-dp-only-usb-pcs-v3",
+    "drm-msm-dpu-wait-released-sspp"
   ]
 }
