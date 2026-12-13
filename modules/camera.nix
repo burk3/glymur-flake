@@ -15,6 +15,7 @@
 # a16-ir-bridge for howdy (howdy.nix).
 let
   cfg = config.hardware.asus-zenbook-a16.camera;
+  ir = cfg.irLibcamera;
 in
 {
   options.hardware.asus-zenbook-a16.camera = {
@@ -24,10 +25,22 @@ in
         support in the software ISP (8-bit grey frames, as RGB with equal
         channels), an HM1092 sensor helper and tuning file for its AGC,
         manual exposure/gain on raw streams, and a calibrated tuning file for
-        the OV02C10 RGB webcam (pkgs/libcamera-a16). It replaces
-        libcamera in the whole system closure (system.replaceDependencies),
-        so PipeWire, GStreamer and the Python bindings get it without
-        rebuilding them
+        the OV02C10 RGB webcam (pkgs/libcamera-a16).
+
+        It reaches the desktop through WirePlumber, the one process that
+        loads libcamera for PipeWire cameras (its libcamera monitor, through
+        PipeWire's SPA plugin): services.pipewire.wireplumber.package is
+        built against a PipeWire that is built against this libcamera. Only
+        those two are rebuilt; pkgs.libcamera and pkgs.pipewire are left
+        alone, so nothing else is, and no import-from-derivation is needed.
+        The PipeWire daemon and its clients keep nixpkgs' PipeWire; they
+        never load libcamera.
+
+        Anything else that should use it (a face login daemon, GStreamer's
+        libcamerasrc, the Python bindings) must be given
+        `irLibcamera.package` itself, e.g.
+        `foo.override { libcamera = config.hardware.asus-zenbook-a16.camera.irLibcamera.package; }`.
+        With `camera.tools.enable`, `cam` and `qcam` are this libcamera's
       '';
 
       rgbDenoise = lib.mkOption {
@@ -52,7 +65,10 @@ in
             denoise = config.hardware.asus-zenbook-a16.camera.irLibcamera.rgbDenoise;
           }
         '';
-        description = "The patched libcamera; its name must have the length of pkgs.libcamera's.";
+        description = ''
+          The patched libcamera. WirePlumber's PipeWire is built against it;
+          read it from here to build other libcamera users against it.
+        '';
       };
 
       hideFromPipeWire = lib.mkOption {
@@ -92,12 +108,14 @@ in
       '';
     }
     (lib.mkIf cfg.irLibcamera.enable {
-      system.replaceDependencies.replacements = [
-        {
-          oldDependency = pkgs.libcamera;
-          newDependency = cfg.irLibcamera.package;
-        }
-      ];
+      # WirePlumber finds SPA plugins in the PipeWire it is linked to, and
+      # libspa-libcamera is the only thing in a NixOS closure that links
+      # libcamera. Not an overlay on libcamera or pipewire: that rebuilds
+      # everything above them (GTK, the desktop). Not
+      # system.replaceDependencies: that is import-from-derivation.
+      services.pipewire.wireplumber.package = pkgs.wireplumber.override {
+        pipewire = pkgs.pipewire.override { libcamera = ir.package; };
+      };
 
       # The libcamera camera ID of the HM1092 is its DT path. A disabled
       # device gets no PipeWire nodes; WirePlumber's libcamera never
@@ -114,11 +132,25 @@ in
           };
     })
     (lib.mkIf cfg.tools.enable {
-      environment.systemPackages = [
-        pkgs.libcamera
-        pkgs.libcamera-qcam
-        pkgs.v4l-utils
-      ];
+      environment.systemPackages =
+        (
+          if ir.enable then
+            [
+              ir.package
+              # qcam is a second build of libcamera (with Qt); the same
+              # patches on it. A custom irLibcamera.package is not used here.
+              (pkgs.callPackage ../pkgs/libcamera-a16 {
+                denoise = ir.rgbDenoise;
+                libcamera = pkgs.libcamera-qcam;
+              })
+            ]
+          else
+            [
+              pkgs.libcamera
+              pkgs.libcamera-qcam
+            ]
+        )
+        ++ [ pkgs.v4l-utils ];
     })
   ];
 }

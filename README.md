@@ -39,6 +39,7 @@ Options live under `hardware.asus-zenbook-a16`:
 | `wifi.unloadAcrossSuspend` | true | ath12k resume workaround |
 | `edpRetrain.enable` | true | eDP link-training recovery |
 | `camera.tools.enable` | off | `cam`, `qcam`, v4l-utils (the webcam itself needs no option) |
+| `camera.irLibcamera.*` | off | patched libcamera (IR camera AE, RGB webcam tuning and noise reduction) for WirePlumber; rebuilds only PipeWire and WirePlumber, no import-from-derivation. Other libcamera users take `camera.irLibcamera.package` |
 | `irEmitter.stage`, `howdy.*` | off | IR camera face login |
 | `irEmitter.v4l2Flash` | off | the emitter as the IR sensor's V4L2 flash sub-device (`flash-leds`; first-light currents) |
 | `usbWakeup.disabledControllers` | all three | USB wakeup off for s2idle |

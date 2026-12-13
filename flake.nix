@@ -99,6 +99,19 @@
           }
         ];
       };
+
+      # The example with camera.irLibcamera and the camera tools.
+      exampleIrLibcamera = example.extendModules {
+        modules = [
+          {
+            services.pipewire.enable = true;
+            hardware.asus-zenbook-a16.camera = {
+              irLibcamera.enable = true;
+              tools.enable = true;
+            };
+          }
+        ];
+      };
     in
     {
       nixosModules = {
@@ -163,6 +176,31 @@
         example-eval = nixpkgs.legacyPackages.${system}.writeText "example-toplevel" (
           builtins.unsafeDiscardStringContext example.config.system.build.toplevel.drvPath
         );
+        # camera.irLibcamera patches only WirePlumber's PipeWire: no
+        # replaceDependencies (import-from-derivation; run the checks with
+        # --option allow-import-from-derivation false to see that none is
+        # left), and pkgs.pipewire is not the patched one (an overlay would
+        # rebuild the desktop).
+        ir-libcamera-eval =
+          let
+            c = exampleIrLibcamera.config;
+            wpPipewire = lib.findFirst (
+              p: lib.getName p == "pipewire"
+            ) null c.services.pipewire.wireplumber.package.buildInputs;
+          in
+          if
+            c.system.replaceDependencies.replacements == [ ]
+            && c.services.pipewire.package == exampleIrLibcamera.pkgs.pipewire
+            && wpPipewire != null
+            && lib.any (
+              p: p.drvPath == c.hardware.asus-zenbook-a16.camera.irLibcamera.package.drvPath
+            ) wpPipewire.buildInputs
+          then
+            nixpkgs.legacyPackages.${system}.writeText "ir-libcamera-toplevel" (
+              builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath
+            )
+          else
+            throw "camera.irLibcamera: WirePlumber's PipeWire lacks libcamera-a16, or more than it is patched";
       } // lib.optionalAttrs (system == "x86_64-linux") {
         # The router, sandbox and OpenAI API with nixpkgs' CPU llama-cpp and
         # a tiny model (no NPU, no large download).
