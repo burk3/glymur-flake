@@ -121,7 +121,7 @@ that repository, not copied here.
 | `pm8010-v3-7` | upstream-posting, pending | <20261030-pm8010_i2c_support-v3-N-995ed1ec7a72@oss.qualcomm.com> |
 | `soundwire-qcom-system-sleep-v1-1` | upstream-posting, pending | (source to be filled in) |
 
-## Local (69)
+## Local (70)
 
 - `0001-drm-msm-dp-make-the-eDP-1.4-LINK_RATE_SET-path-actua`
 - `0001-soundwire-qcom-allow-deferred-codec-probes`
@@ -166,6 +166,7 @@ that repository, not copied here.
 - `camera-0014-arm64-dts-glymur-asus-zenbook-a16-rgb-ir`
 - `drm-msm-dp-report-enable-failure`
 - `drm-msm-dp-skip-link-teardown-after-failed-enable`
+- `drm-msm-dpu-sspp-handover-one-commit`
 - `drm-msm-dpu-wait-released-sspp`
 - `k74-jack-0020`
 - `k74-jack-0022`

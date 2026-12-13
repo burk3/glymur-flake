@@ -1,0 +1,248 @@
+From 11b792e48dd2496565da0551f3f2ef02a3358e01 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Sat, 12 Dec 2026 19:40:43 -0800
+Subject: [PATCH] NOT-FOR-UPSTREAM: drm/msm/dpu: handle SSPPs handed over within
+ one commit
+
+An atomic commit that updates two CRTCs can move an SSPP from one to the
+other. The CRTCs are checked in index order. Each one releases all its
+SSPPs and reserves them again, and dpu_rm_try_sspp() takes the first free
+one, which can be one that an earlier CRTC has just given up. The commit
+then programs it for the new CRTC and flushes both, while the old one
+scans it out until its next vblank, so that both use it at once. There is
+no earlier commit to wait for here.
+
+Userspace does not have to move a plane for this, and could not: the core
+rejects a plane that switches CRTCs directly. It is enough that the first
+CRTC needs fewer SSPPs than before.
+
+Avoid an SSPP that the old state assigns to another CRTC if there is
+another free one of the same type. Do not go on to the next type for it.
+That could use up the VIG SSPPs and fail the check for a plane that needs
+one. SSPPs of one type only differ in features that the allocation does
+not look at, so a commit that passed the check still does. The avoided
+SSPP is now released by this commit, and later commits wait for that.
+
+If only such SSPPs are left, order the flushes: let the old CRTC latch
+its new configuration before flushing the new one. An SSPP only ever goes
+to a CRTC with a higher index, and the CRTCs are flushed in index order,
+so no CRTC waits for one that has not been flushed. The new CRTC gets its
+update up to one frame of the old one later. Commits without such a
+handover do not wait. A CRTC that is off is not waited for, its SSPPs are
+idle by then.
+
+In that last case the SSPP is programmed while the old CRTC still uses
+it. That relies on the new settings taking effect with the flush. Those
+that do not, like the VBIF limits, change up to one frame early.
+
+Without virtual planes SSPPs are not assigned here and nothing changes.
+
+Link: https://lore.kernel.org/all/sashiko-outbox-243176@kernel.org/
+Fixes: 774bcfb73176 ("drm/msm/dpu: add support for virtual planes")
+---
+Not-for-upstream: test build only, not yet run on the laptop.
+
+Depends on "drm/msm/dpu: wait for an SSPP released by another CRTC".
+
+This patch was written, changelog included, with an AI coding assistant
+(Claude Code, Claude Opus 5.5). It has only been compile-tested.
+
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c |  2 +
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h |  3 ++
+ drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c  | 62 +++++++++++++++---------
+ drivers/gpu/drm/msm/disp/dpu1/dpu_rm.c   | 32 ++++++++++--
+ 4 files changed, 72 insertions(+), 27 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index 35daf46..4bc9a5d 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1170,6 +1170,8 @@ static struct drm_crtc_state *dpu_crtc_duplicate_state(struct drm_crtc *crtc)
+ 	/* duplicate base helper */
+ 	__drm_atomic_helper_crtc_duplicate_state(crtc, &cstate->base);
+ 
++	cstate->sspp_donor_mask = 0;
++
+ 	return &cstate->base;
+ }
+ 
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
+index 6eaba56..6cf6e17 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
+@@ -204,6 +204,7 @@ struct dpu_crtc {
+  * @hw_ctls       : List of active ctl paths
+  * @crc_source    : CRC source
+  * @crc_frame_skip_count: Number of frames skipped before getting CRC
++ * @sspp_donor_mask: CRTCs that hand over an SSPP to this one in the same commit
+  */
+ struct dpu_crtc_state {
+ 	struct drm_crtc_state base;
+@@ -225,6 +226,8 @@ struct dpu_crtc_state {
+ 
+ 	enum dpu_crtc_crc_source crc_source;
+ 	int crc_frame_skip_count;
++
++	u32 sspp_donor_mask;
+ };
+ 
+ #define to_dpu_crtc_state(x) \
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+index 8d2ee9c..21f361b 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+@@ -474,7 +474,8 @@ static int dpu_kms_check_mode_changed(struct msm_kms *kms, struct drm_atomic_com
+ 
+ /*
+  * Remember which commit releases an SSPP, so that a commit of another CRTC can
+- * wait for it before it reprograms the SSPP.
++ * wait for it before it reprograms the SSPP. If both CRTCs are in this commit,
++ * remember which one has to be flushed first.
+  */
+ static int dpu_kms_atomic_commit_setup(struct msm_kms *kms, struct drm_atomic_commit *state)
+ {
+@@ -497,6 +498,7 @@ static int dpu_kms_atomic_commit_setup(struct msm_kms *kms, struct drm_atomic_co
+ 	for (i = 0; i < ARRAY_SIZE(new_global_state->sspp_to_crtc_id); i++) {
+ 		u32 old_id = old_global_state->sspp_to_crtc_id[i];
+ 		u32 new_id = new_global_state->sspp_to_crtc_id[i];
++		u32 donor_mask = 0;
+ 
+ 		if (old_id == new_id)
+ 			continue;
+@@ -516,14 +518,20 @@ static int dpu_kms_atomic_commit_setup(struct msm_kms *kms, struct drm_atomic_co
+ 		 */
+ 		state->legacy_cursor_update = false;
+ 
+-		/* Handed over within this commit, there is nothing to wait for. */
+-		if (new_id)
+-			continue;
+-
+-		for_each_new_crtc_in_state(state, crtc, crtc_state, j)
+-			if (crtc->base.id == old_id)
+-				new_global_state->sspp_release_commit[i] =
+-					drm_crtc_commit_get(crtc_state->commit);
++		/*
++		 * CRTCs are checked in index order, so an SSPP that changes
++		 * hands within a commit always goes to a later CRTC.
++		 */
++		for_each_new_crtc_in_state(state, crtc, crtc_state, j) {
++			if (crtc->base.id == old_id) {
++				donor_mask = drm_crtc_mask(crtc);
++				if (!new_id)
++					new_global_state->sspp_release_commit[i] =
++						drm_crtc_commit_get(crtc_state->commit);
++			} else if (crtc->base.id == new_id) {
++				to_dpu_crtc_state(crtc_state)->sspp_donor_mask |= donor_mask;
++			}
++		}
+ 	}
+ 
+ 	return 0;
+@@ -585,20 +593,6 @@ static void dpu_kms_prepare_commit(struct msm_kms *kms, struct drm_atomic_commit
+ 	}
+ }
+ 
+-static void dpu_kms_flush_commit(struct msm_kms *kms, unsigned crtc_mask)
+-{
+-	struct dpu_kms *dpu_kms = to_dpu_kms(kms);
+-	struct drm_crtc *crtc;
+-
+-	for_each_crtc_mask(dpu_kms->dev, crtc, crtc_mask) {
+-		if (!crtc->state->active)
+-			continue;
+-
+-		trace_dpu_kms_commit(DRMID(crtc));
+-		dpu_crtc_commit_kickoff(crtc);
+-	}
+-}
+-
+ static void dpu_kms_complete_commit(struct msm_kms *kms, unsigned crtc_mask)
+ {
+ 	struct dpu_kms *dpu_kms = to_dpu_kms(kms);
+@@ -662,6 +656,28 @@ static void dpu_kms_wait_flush(struct msm_kms *kms, unsigned crtc_mask)
+ 		dpu_kms_wait_for_commit_done(kms, crtc);
+ }
+ 
++static void dpu_kms_flush_commit(struct msm_kms *kms, unsigned crtc_mask)
++{
++	struct dpu_kms *dpu_kms = to_dpu_kms(kms);
++	struct drm_crtc *crtc;
++
++	for_each_crtc_mask(dpu_kms->dev, crtc, crtc_mask) {
++		if (!crtc->state->active)
++			continue;
++
++		/*
++		 * What was set up for an SSPP takes effect with the flush. If
++		 * another CRTC hands over an SSPP to this one, let it latch its
++		 * new configuration first. It has been flushed already, because
++		 * its index is lower, see dpu_kms_atomic_commit_setup().
++		 */
++		dpu_kms_wait_flush(kms, to_dpu_crtc_state(crtc->state)->sspp_donor_mask);
++
++		trace_dpu_kms_commit(DRMID(crtc));
++		dpu_crtc_commit_kickoff(crtc);
++	}
++}
++
+ static const char *dpu_vsync_sources[] = {
+ 	[DPU_VSYNC_SOURCE_GPIO_0] = "mdp_vsync_p",
+ 	[DPU_VSYNC_SOURCE_GPIO_1] = "mdp_vsync_s",
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_rm.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_rm.c
+index 7e77d88..fda9bd2 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_rm.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_rm.c
+@@ -791,9 +791,16 @@ static struct dpu_hw_sspp *dpu_rm_try_sspp(struct dpu_rm *rm,
+ 					   struct dpu_rm_sspp_requirements *reqs,
+ 					   unsigned int type)
+ {
++	const struct dpu_global_state *old_global_state;
++	struct drm_private_state *old_priv_state;
+ 	uint32_t crtc_id = crtc->base.id;
+ 	struct dpu_hw_sspp *hw_sspp;
+-	int i;
++	u32 old_crtc_id;
++	int i, found = -1;
++
++	old_priv_state = drm_atomic_get_old_private_obj_state(global_state->base.state,
++							      global_state->base.obj);
++	old_global_state = to_dpu_global_state(old_priv_state);
+ 
+ 	for (i = 0; i < ARRAY_SIZE(rm->hw_sspp); i++) {
+ 		if (!rm->hw_sspp[i])
+@@ -820,12 +827,29 @@ static struct dpu_hw_sspp *dpu_rm_try_sspp(struct dpu_rm *rm,
+ 		if (reqs->rot90 && !(hw_sspp->cap->features & DPU_SSPP_INLINE_ROTATION))
+ 			continue;
+ 
+-		global_state->sspp_to_crtc_id[i] = crtc_id;
++		/*
++		 * Another CRTC gives up this SSPP in this very commit, so it
++		 * scans it out until its next vblank. Take it only if there is
++		 * no other SSPP of this type: the next type may be scarce, and
++		 * failing would break commits that worked before.
++		 */
++		old_crtc_id = old_global_state->sspp_to_crtc_id[i];
++		if (old_crtc_id && old_crtc_id != crtc_id) {
++			if (found < 0)
++				found = i;
++			continue;
++		}
+ 
+-		return rm->hw_sspp[i];
++		found = i;
++		break;
+ 	}
+ 
+-	return NULL;
++	if (found < 0)
++		return NULL;
++
++	global_state->sspp_to_crtc_id[found] = crtc_id;
++
++	return rm->hw_sspp[found];
+ }
+ 
+ /**
+-- 
+2.56.1
+
