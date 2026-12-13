@@ -2571,5 +2571,20 @@
     "subject": "[PATCH 2/2] bus: mhi: host: pci_generic: Use mhi_pm_suspend_force() for system suspend",
     "url": "https://lore.kernel.org/all/20261202-mhi-suspend-fix-v1-2-451bdce5733c@oss.qualcomm.com/",
     "via": null
+  },
+  "iommu-io-page-fault-null-dev-v2": {
+    "author": "Daniel Thompson <daniel@riscstar.com>",
+    "commit": null,
+    "file": "iommu-io-page-fault-null-dev-v2.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20260128-iommu-io_page_fault_null_fix-v2-1-de047be6dd3a@riscstar.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH v2] iommu: Fix NULL pointer deref when io_page_fault tracepoint fires",
+    "url": "https://lore.kernel.org/all/20260128-iommu-io_page_fault_null_fix-v2-1-de047be6dd3a@riscstar.com/",
+    "via": null
   }
 }

@@ -87,6 +87,7 @@ that repository, not copied here.
 | `glymur-phy-v6-08` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-09` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
 | `glymur-phy-v6-10` | upstream-posting, pending | <20261028-glymur-phy-v3-v6-N-1f1d2e565a66@oss.qualcomm.com> |
+| `iommu-io-page-fault-null-dev-v2` | upstream-posting, pending | <20260128-iommu-io_page_fault_null_fix-v2-1-de047be6dd3a@riscstar.com> |
 | `k74-jack-0001` | upstream-posting, pending | (source to be filled in) |
 | `k74-jack-0002` | upstream-posting, pending | (source to be filled in) |
 | `k74-jack-0003` | upstream-posting, pending | (source to be filled in) |
