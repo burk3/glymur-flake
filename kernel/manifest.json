@@ -29,21 +29,6 @@
     "url": null,
     "via": "fixitfoundry"
   },
-  "0003-clk-qcom-gcc-glymur-Use-PWRSTS_RET_ON-flag-for-USB-GDSCs": {
-    "author": "Jagadeesh Kona <jagadeesh.kona@oss.qualcomm.com>",
-    "commit": null,
-    "file": "0003-clk-qcom-gcc-glymur-Use-PWRSTS_RET_ON-flag-for-USB-GDSCs.patch",
-    "kconfig": [],
-    "kind": "upstream-posting",
-    "license": "GPL-2.0-only",
-    "messageId": null,
-    "notForUpstream": false,
-    "ownerSignoff": false,
-    "status": "pending",
-    "subject": "[PATCH] FROMLIST: clk: qcom: gcc-glymur: Use PWRSTS_RET_ON flag for",
-    "url": "https://lore.kernel.org/all/20261016-glymur-usb-ret-on-v1-1-1790a523fd9c@oss.qualcomm.com/",
-    "via": "fixitfoundry"
-  },
   "0004-HID-asus-complete-the-feature-set-for-the-Zenbook-I2": {
     "author": "Jesse Casco <jesse.casco@gmail.com>",
     "commit": null,
@@ -481,21 +466,6 @@
     "status": "local",
     "subject": "[PATCH 24/24] LOCAL COMPAT: align QCC2072 endpoint with effective",
     "url": null,
-    "via": "fixitfoundry"
-  },
-  "0023-arm64-dts-qcom-glymur-Fix-fastrpc-compute-cb-reg-values-for-cdsp": {
-    "author": "Ekansh Gupta <ekansh.gupta@oss.qualcomm.com>",
-    "commit": null,
-    "input": "patches/qcom-glymur-bridge-20261018/0023-arm64-dts-qcom-glymur-Fix-fastrpc-compute-cb-reg-values-for-cdsp.patch",
-    "kconfig": [],
-    "kind": "upstream-posting",
-    "license": "GPL-2.0-only",
-    "messageId": null,
-    "notForUpstream": false,
-    "ownerSignoff": false,
-    "status": "pending",
-    "subject": "[PATCH] FROMLIST: arm64: dts: qcom: glymur: Fix fastrpc compute-cb",
-    "url": "https://lore.kernel.org/all/20260923-glymur-dtfix-v2-1-a4b1928e0c72@oss.qualcomm.com/",
     "via": "fixitfoundry"
   },
   "0024-arm64-dts-qcom-glymur-Add-iris-video-node": {

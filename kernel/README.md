@@ -19,7 +19,6 @@ that repository, not copied here.
 
 | Patch | Kind | Message-ID / commit |
 |---|---|---|
-| `0003-clk-qcom-gcc-glymur-Use-PWRSTS_RET_ON-flag-for-USB-GDSCs` | upstream-posting, pending | https://lore.kernel.org/all/20261016-glymur-usb-ret-on-v1-1-1790a523fd9c@oss.qualcomm.com/ |
 | `0004-phy-qualcomm-phy-qcom-eusb2-repeater-Fix-SMB-Power-leakage` | upstream-posting, pending | https://lore.kernel.org/all/20260917-smb-repeater-power-leakage-v1-1-6d7311c3c03e@oss.qualcomm.com/ |
 | `0005-usb-typec-ucsi-ucsi_glink-Prevent-suspend-during-UCSI-notification` | upstream-posting, pending | https://lore.kernel.org/all/20260710-ucsi_glink_wakeup-v1-1-7d97ea628d92@oss.qualcomm.com/ |
 | `0006-usb-dwc3-qcom-Add-support-to-skip-phy-management-by-USB-core` | upstream-posting, pending | https://lore.kernel.org/all/20260914-xhci-skip-phy-init-v1-1-9c46b31a5a39@oss.qualcomm.com/ |
@@ -37,7 +36,6 @@ that repository, not copied here.
 | `0018-rtc-qcom-rtc-glink-Add-PMIC-GLINK-RTC-driver` | upstream-posting, pending | https://lore.kernel.org/all/20260807-rtc-glink-cleanup-v1-2-7801e4d69c4f@oss.qualcomm.com/ |
 | `0021-drm-msm-dp-wake-threaded-handler-for-HPD-IRQs` | upstream-posting, pending | https://lore.kernel.org/all/20260929-msm-dp-mst-v7-33-4b81473185e7@oss.qualcomm.com/ |
 | `0022-drm-msm-dp-skip-LTTPR-init-when-no-LTTPRs-are-present` | upstream-posting, pending | https://lore.kernel.org/all/20260824-qcom-dp-typec-reconnect-fixes-v1-3-2825e5bf8a96@oss.qualcomm.com/ |
-| `0023-arm64-dts-qcom-glymur-Fix-fastrpc-compute-cb-reg-values-for-cdsp` | upstream-posting, pending | https://lore.kernel.org/all/20260923-glymur-dtfix-v2-1-a4b1928e0c72@oss.qualcomm.com/ |
 | `0024-arm64-dts-qcom-glymur-Add-iris-video-node` | upstream-posting, pending | (source to be filled in) |
 | `0024-dt-bindings-embedded-controller-Add-ASUS-Zenbook-A16` | upstream-posting, pending | (source to be filled in) |
 | `0026-arm64-dts-qcom-glymur-zenbook-a16-Add-Embedded-Contr` | upstream-posting, pending | (source to be filled in) |
