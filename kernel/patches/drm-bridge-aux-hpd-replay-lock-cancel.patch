@@ -1,0 +1,155 @@
+From b16e9823b6a35c78de8a5d393487427e2b4f28ff Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Sat, 12 Dec 2026 22:18:23 -0800
+Subject: [PATCH] NOT-FOR-UPSTREAM: drm/bridge: aux-hpd-bridge: serialise the
+ HPD replay and cancel it on unbind
+
+Two problems in "drm/bridge: aux-hpd-bridge: replay last HPD status on
+hpd_enable", both raised in its review:
+
+- The work reads last_status and then notifies. A notification in
+  between is delivered first, and the work follows with the older status.
+  The consumer is then left with the wrong state until the next event.
+- Nothing cancels the work on unbind, so it can run after the bridge's
+  mutexes have been destroyed and its memory freed.
+
+Add a mutex that covers last_status together with the notification, in
+drm_aux_hpd_bridge_notify() and in the work.
+
+The mutex is always the outermost lock. The callback takes hpd_mutex,
+mode_config.mutex and locks of the display driver under it, and none of
+these paths calls back into drm_aux_hpd_bridge_notify().
+.hpd_enable and .hpd_disable run under hpd_state_mutex, and
+drm_kms_helper_poll_enable() can call .hpd_enable with mode_config.mutex
+held, so they do not take the new mutex. That last case is also why the
+replay has to stay in a work item: a direct call would take
+mode_config.mutex twice.
+
+.hpd_disable waits for the work under hpd_state_mutex. The work can only
+need that mutex through drm_kms_helper_poll_enable(), which returns early
+because poll_running is still set at that point.
+
+Disable the work with a devres action. It is registered after the bridge
+has been added, so it runs before the bridge is removed. Disabling rather
+than cancelling also covers a consumer that enables HPD once more while
+the device goes away.
+
+Not changed here: a consumer's callback can call
+drm_kms_helper_poll_enable() itself, by probing the connectors from the
+fbdev client. If the work gets there before poll_running is set, it takes
+hpd_mutex twice and deadlocks. A notification from the upstream driver in
+the same window does that too, without the replay, and display-connector
+has the same exposure.
+
+Link: https://lore.kernel.org/all/20260803085415.B14601F000E9@smtp.kernel.org/
+Link: https://lore.kernel.org/all/20261129232930.353-1-26rote@gmail.com/
+---
+Not-for-upstream: test build only, not yet run on the laptop.
+
+Goes on top of Yongxing Mou's v1,
+<20260803-drm-usbdp-preboot-v1-1-2539b362be00@oss.qualcomm.com>, which is
+carried unmodified. Drop both for a v2 that covers the two points.
+
+This patch was written, changelog included, with an AI coding assistant
+(Claude Code, Claude Opus 5.5). It has only been compile-tested.
+
+ drivers/gpu/drm/bridge/aux-hpd-bridge.c | 34 +++++++++++++++++++------
+ 1 file changed, 26 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/bridge/aux-hpd-bridge.c b/drivers/gpu/drm/bridge/aux-hpd-bridge.c
+index bb81aab..6c80ff7 100644
+--- a/drivers/gpu/drm/bridge/aux-hpd-bridge.c
++++ b/drivers/gpu/drm/bridge/aux-hpd-bridge.c
+@@ -7,6 +7,7 @@
+ #include <linux/auxiliary_bus.h>
+ #include <linux/export.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/workqueue.h>
+ 
+@@ -20,13 +21,12 @@ struct drm_aux_hpd_bridge_data {
+ 	struct drm_bridge bridge;
+ 	struct device *dev;
+ 
++	/* Held across a notification, so that a replay cannot reorder them */
++	struct mutex lock;
+ 	/*
+ 	 * Last HPD status pushed through drm_aux_hpd_bridge_notify().
+ 	 * Replayed from .hpd_enable so that consumers registering their
+ 	 * callback after the initial notification are caught up.
+-	 *
+-	 * Accessed lockless from the notify path (writer) and hpd_work
+-	 * (reader) - use WRITE_ONCE()/READ_ONCE().
+ 	 */
+ 	enum drm_connector_status last_status;
+ 	struct work_struct hpd_work;
+@@ -166,8 +166,9 @@ void drm_aux_hpd_bridge_notify(struct device *dev, enum drm_connector_status sta
+ 	if (!data)
+ 		return;
+ 
+-	WRITE_ONCE(data->last_status, status);
++	guard(mutex)(&data->lock);
+ 
++	data->last_status = status;
+ 	drm_bridge_hpd_notify(&data->bridge, status);
+ }
+ EXPORT_SYMBOL_GPL(drm_aux_hpd_bridge_notify);
+@@ -183,12 +184,13 @@ static void drm_aux_hpd_bridge_hpd_work(struct work_struct *work)
+ {
+ 	struct drm_aux_hpd_bridge_data *data =
+ 		container_of(work, struct drm_aux_hpd_bridge_data, hpd_work);
+-	enum drm_connector_status status = READ_ONCE(data->last_status);
+ 
+-	if (status == connector_status_unknown)
++	guard(mutex)(&data->lock);
++
++	if (data->last_status == connector_status_unknown)
+ 		return;
+ 
+-	drm_bridge_hpd_notify(&data->bridge, status);
++	drm_bridge_hpd_notify(&data->bridge, data->last_status);
+ }
+ 
+ /*
+@@ -211,6 +213,11 @@ static void drm_aux_hpd_bridge_hpd_disable(struct drm_bridge *bridge)
+ 	cancel_work_sync(&data->hpd_work);
+ }
+ 
++static void drm_aux_hpd_bridge_disable_work(void *work)
++{
++	disable_work_sync(work);
++}
++
+ static const struct drm_bridge_funcs drm_aux_hpd_bridge_funcs = {
+ 	.atomic_create_state = drm_atomic_helper_bridge_create_state,
+ 	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+@@ -224,6 +231,7 @@ static int drm_aux_hpd_bridge_probe(struct auxiliary_device *auxdev,
+ 				    const struct auxiliary_device_id *id)
+ {
+ 	struct drm_aux_hpd_bridge_data *data;
++	int ret;
+ 
+ 	data = devm_drm_bridge_alloc(&auxdev->dev,
+ 				     struct drm_aux_hpd_bridge_data, bridge,
+@@ -243,9 +251,19 @@ static int drm_aux_hpd_bridge_probe(struct auxiliary_device *auxdev,
+ 	data->last_status = connector_status_unknown;
+ 	INIT_WORK(&data->hpd_work, drm_aux_hpd_bridge_hpd_work);
+ 
++	ret = devm_mutex_init(data->dev, &data->lock);
++	if (ret)
++		return ret;
++
+ 	auxiliary_set_drvdata(auxdev, data);
+ 
+-	return devm_drm_bridge_add(data->dev, &data->bridge);
++	ret = devm_drm_bridge_add(data->dev, &data->bridge);
++	if (ret)
++		return ret;
++
++	/* Registered last: the work must be gone before the bridge is removed */
++	return devm_add_action_or_reset(data->dev, drm_aux_hpd_bridge_disable_work,
++					&data->hpd_work);
+ }
+ 
+ static const struct auxiliary_device_id drm_aux_hpd_bridge_table[] = {

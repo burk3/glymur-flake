@@ -2601,5 +2601,20 @@
     "subject": "[PATCH] drm/bridge: aux-hpd-bridge: replay last HPD status on hpd_enable",
     "url": "https://lore.kernel.org/all/20260803-drm-usbdp-preboot-v1-1-2539b362be00@oss.qualcomm.com/",
     "via": null
+  },
+  "drm-bridge-aux-hpd-replay-lock-cancel": {
+    "author": "Burke Cates <burke.cates@gmail.com>",
+    "commit": null,
+    "file": "drm-bridge-aux-hpd-replay-lock-cancel.patch",
+    "kconfig": [],
+    "kind": "local",
+    "license": "GPL-2.0-only",
+    "messageId": null,
+    "notForUpstream": true,
+    "ownerSignoff": false,
+    "status": "local",
+    "subject": "[PATCH] NOT-FOR-UPSTREAM: drm/bridge: aux-hpd-bridge: serialise the HPD replay and cancel it on unbind",
+    "url": null,
+    "via": null
   }
 }
