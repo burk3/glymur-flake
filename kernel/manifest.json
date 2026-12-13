@@ -2616,5 +2616,20 @@
     "subject": "[PATCH] NOT-FOR-UPSTREAM: drm/bridge: aux-hpd-bridge: serialise the HPD replay and cancel it on unbind",
     "url": null,
     "via": null
+  },
+  "drm-bridge-aux-hpd-replay-freezable-wq": {
+    "author": "Burke Cates <burke.cates@gmail.com>",
+    "commit": null,
+    "file": "drm-bridge-aux-hpd-replay-freezable-wq.patch",
+    "kconfig": [],
+    "kind": "local",
+    "license": "GPL-2.0-only",
+    "messageId": null,
+    "notForUpstream": true,
+    "ownerSignoff": false,
+    "status": "local",
+    "subject": "[PATCH] NOT-FOR-UPSTREAM: drm/bridge: aux-hpd-bridge: hold the HPD replay back until tasks thaw",
+    "url": null,
+    "via": null
   }
 }

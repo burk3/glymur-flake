@@ -215,6 +215,7 @@
     "mhi-suspend-force-v1-2",
     "iommu-io-page-fault-null-dev-v2",
     "drm-bridge-aux-hpd-replay-v1",
-    "drm-bridge-aux-hpd-replay-lock-cancel"
+    "drm-bridge-aux-hpd-replay-lock-cancel",
+    "drm-bridge-aux-hpd-replay-freezable-wq"
   ]
 }

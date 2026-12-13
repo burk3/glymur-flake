@@ -1,0 +1,62 @@
+From c946d57f470fecb33f6d53bbe751cdb0409b2e77 Mon Sep 17 00:00:00 2001
+From: Burke Cates <burke.cates@gmail.com>
+Date: Sun, 13 Dec 2026 00:18:04 -0800
+Subject: [PATCH] NOT-FOR-UPSTREAM: drm/bridge: aux-hpd-bridge: hold the HPD
+ replay back until tasks thaw
+
+msm suspends and resumes the display from its .prepare and .complete
+callbacks. On resume, drm_kms_helper_poll_enable() enables HPD first and
+sets poll_running last. The replay is queued in between and can start at
+once. If its hotplug event makes the fbdev client probe the connectors,
+the probe finds poll_running unset, calls drm_kms_helper_poll_enable()
+again and takes hpd_mutex a second time: the display hangs.
+
+Queue the work on system_freezable_wq. thaw_processes() thaws it only
+after dpm_complete() has run every .complete callback, so poll_running is
+set by then. A replay that waits for a monitor that is gone also no
+longer overlaps the device resume.
+
+.hpd_disable cannot get stuck on the frozen workqueue. Workqueues are
+frozen before .prepare, and freezing waits for running items, so an item
+is then either idle or queued but not started. cancel_work_sync() and
+disable_work_sync() take a queued item off the list, frozen or not, and
+wait only for one that is executing.
+
+A replay still running when a suspend starts now holds up the freezer
+instead of .prepare. After 20 s (pm_freeze_timeout) the suspend is
+aborted; before, .prepare waited without a limit.
+
+Workqueues are not frozen during boot, so nothing changes there. That
+includes the same short window in drm_kms_helper_poll_init(), which a
+connector probe from userspace could still hit. Notifications that come
+directly from the Type-C driver during resume are not covered either.
+
+Link: https://lore.kernel.org/all/20261129232930.353-1-26rote@gmail.com/
+---
+Not-for-upstream: test build only, not yet run on the laptop.
+
+Goes on top of our "serialise the HPD replay and cancel it on unbind".
+The ordering is from reading the source, not from a test.
+
+This patch was written, changelog included, with an AI coding assistant
+(Claude Code, Claude Opus 5.5). It has only been compile-tested.
+
+ drivers/gpu/drm/bridge/aux-hpd-bridge.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/bridge/aux-hpd-bridge.c b/drivers/gpu/drm/bridge/aux-hpd-bridge.c
+index 6c80ff7..325a907 100644
+--- a/drivers/gpu/drm/bridge/aux-hpd-bridge.c
++++ b/drivers/gpu/drm/bridge/aux-hpd-bridge.c
+@@ -202,7 +202,7 @@ static void drm_aux_hpd_bridge_hpd_enable(struct drm_bridge *bridge)
+ 	struct drm_aux_hpd_bridge_data *data =
+ 		container_of(bridge, struct drm_aux_hpd_bridge_data, bridge);
+ 
+-	schedule_work(&data->hpd_work);
++	queue_work(system_freezable_wq, &data->hpd_work);
+ }
+ 
+ static void drm_aux_hpd_bridge_hpd_disable(struct drm_bridge *bridge)
+-- 
+2.56.1
+
