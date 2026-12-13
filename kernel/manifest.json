@@ -2541,5 +2541,35 @@
     "subject": "[PATCH] drm/msm/dpu: link Glymur layer mixers 4-7 to DSPPs 4-7",
     "url": "https://lore.kernel.org/all/20261127210857.65336-1-jesse.casco@gmail.com/",
     "via": null
+  },
+  "mhi-suspend-force-v1-1": {
+    "author": "Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>",
+    "commit": null,
+    "file": "mhi-suspend-force-v1-1.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261202-mhi-suspend-fix-v1-1-451bdce5733c@oss.qualcomm.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH 1/2] bus: mhi: host: Add mhi_pm_suspend_force() API",
+    "url": "https://lore.kernel.org/all/20261202-mhi-suspend-fix-v1-1-451bdce5733c@oss.qualcomm.com/",
+    "via": null
+  },
+  "mhi-suspend-force-v1-2": {
+    "author": "Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>",
+    "commit": null,
+    "file": "mhi-suspend-force-v1-2.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261202-mhi-suspend-fix-v1-2-451bdce5733c@oss.qualcomm.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH 2/2] bus: mhi: host: pci_generic: Use mhi_pm_suspend_force() for system suspend",
+    "url": "https://lore.kernel.org/all/20261202-mhi-suspend-fix-v1-2-451bdce5733c@oss.qualcomm.com/",
+    "via": null
   }
 }
