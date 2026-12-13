@@ -70,6 +70,7 @@ that repository, not copied here.
 | `camera-0009-media-dt-bindings-Add-Himax-HM1092-NIR-sensor` | upstream-posting, pending | https://patch.msgid.link/20261013-hm1092-driver-v7-1-d81a9b152ffd@gmail.com |
 | `camera-0010-media-i2c-hm1092-add-Himax-HM1092-mono-NIR-sensor-dr` | upstream-posting, pending | https://lore.kernel.org/r/20260727131252.1580332-1-j@metarealtyinc.ca |
 | `camera-0011-media-i2c-hm1092-Add-ACPI-enumeration-and-the-19.2-M` | upstream-posting, pending | https://lore.kernel.org/r/b0d32a3b82eca233652f878b7ca91e4dc2d8e863.1791608336.git.j@metarealtyinc.ca |
+| `drm-bridge-aux-hpd-replay-v1` | upstream-posting, pending | <20260803-drm-usbdp-preboot-v1-1-2539b362be00@oss.qualcomm.com> |
 | `drm-msm-dp-hdr10-v2-11-cache-edp-link-caps` | upstream-posting, pending | <20261009-msm-dp-hdr10-v2-11-1835d4966da3@radxa.com> |
 | `drm-msm-dpu-glymur-lm4-7-dspp-v1` | upstream-posting, pending | <20261127210857.65336-1-jesse.casco@gmail.com> |
 | `drm-msm-fix-smmu-v5-01` | upstream-posting, pending | <20261024-fd-kms-fix-smmu-v5-1-a5b0b284aead@oss.qualcomm.com> |

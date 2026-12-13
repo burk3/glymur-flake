@@ -2586,5 +2586,20 @@
     "subject": "[PATCH v2] iommu: Fix NULL pointer deref when io_page_fault tracepoint fires",
     "url": "https://lore.kernel.org/all/20260128-iommu-io_page_fault_null_fix-v2-1-de047be6dd3a@riscstar.com/",
     "via": null
+  },
+  "drm-bridge-aux-hpd-replay-v1": {
+    "author": "Yongxing Mou <yongxing.mou@oss.qualcomm.com>",
+    "commit": null,
+    "file": "drm-bridge-aux-hpd-replay-v1.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20260803-drm-usbdp-preboot-v1-1-2539b362be00@oss.qualcomm.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH] drm/bridge: aux-hpd-bridge: replay last HPD status on hpd_enable",
+    "url": "https://lore.kernel.org/all/20260803-drm-usbdp-preboot-v1-1-2539b362be00@oss.qualcomm.com/",
+    "via": null
   }
 }
