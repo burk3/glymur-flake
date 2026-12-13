@@ -2526,5 +2526,20 @@
     "subject": "[PATCH] NOT-FOR-UPSTREAM: drm/msm/dpu: handle SSPPs handed over within one commit",
     "url": null,
     "via": null
+  },
+  "drm-msm-dpu-glymur-lm4-7-dspp-v1": {
+    "author": "Jesse Casco <jesse.casco@gmail.com>",
+    "commit": null,
+    "file": "drm-msm-dpu-glymur-lm4-7-dspp-v1.patch",
+    "kconfig": [],
+    "kind": "upstream-posting",
+    "license": "GPL-2.0-only",
+    "messageId": "<20261127210857.65336-1-jesse.casco@gmail.com>",
+    "notForUpstream": false,
+    "ownerSignoff": false,
+    "status": "pending",
+    "subject": "[PATCH] drm/msm/dpu: link Glymur layer mixers 4-7 to DSPPs 4-7",
+    "url": "https://lore.kernel.org/all/20261127210857.65336-1-jesse.casco@gmail.com/",
+    "via": null
   }
 }

@@ -209,6 +209,7 @@
     "drm-msm-fix-smmu-v5-03",
     "phy-qcom-qmp-combo-dp-only-usb-pcs-v3",
     "drm-msm-dpu-wait-released-sspp",
-    "drm-msm-dpu-sspp-handover-one-commit"
+    "drm-msm-dpu-sspp-handover-one-commit",
+    "drm-msm-dpu-glymur-lm4-7-dspp-v1"
   ]
 }
