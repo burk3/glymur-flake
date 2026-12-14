@@ -37,6 +37,7 @@ Options live under `hardware.asus-zenbook-a16`:
 | `firmware.*` | on | DSP, Wi-Fi board data, Bluetooth; DSPs start in the initrd |
 | `audio.*` | on | speakers |
 | `wifi.unloadAcrossSuspend` | true | ath12k resume workaround |
+| `cpuIdle.keepClustersPowered` | off | no CPU cluster power-down while awake: workaround for silent resets, about 0.3 W at idle |
 | `edpRetrain.enable` | true | eDP link-training recovery |
 | `camera.tools.enable` | off | `cam`, `qcam`, v4l-utils (the webcam itself needs no option) |
 | `camera.irLibcamera.*` | off | patched libcamera (IR camera AE, RGB webcam tuning and noise reduction) for WirePlumber; rebuilds only PipeWire and WirePlumber, no import-from-derivation. Other libcamera users take `camera.irLibcamera.package` |

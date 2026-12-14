@@ -9,6 +9,7 @@
   imports = [
     ./kernel.nix
     ./board.nix
+    ./cpu-idle.nix
     ./firmware.nix
     ./audio
     ./wifi-sleep.nix
