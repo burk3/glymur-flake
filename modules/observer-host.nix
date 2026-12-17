@@ -21,6 +21,17 @@ let
   machineId = builtins.substring 0 32 (builtins.hashString "sha256" "a16-obs container");
   remoteMachineId = builtins.substring 0 32 (builtins.hashString "sha256" "a16-obs remote journal");
   remoteDir = "/var/log/journal/${remoteMachineId}";
+  # The edge box's journal (lab-pi when travelling): its own receiver and
+  # directory. One journal-upload into VictoriaLogs per directory, each
+  # with a single sender: an uploader follows one merged, time-ordered
+  # stream, so a second sender's backlog (older than what the first one
+  # already sent) would be skipped for good.
+  edgeMachineId = builtins.substring 0 32 (builtins.hashString "sha256" "a16-obs edge journal");
+  edgeDir = "/var/log/journal/${edgeMachineId}";
+  edgeOn = cfg.journalRemote.enable && cfg.journalRemote.edgePort != null;
+  journalPorts =
+    lib.optional cfg.journalRemote.enable obs.journalPort
+    ++ lib.optional edgeOn cfg.journalRemote.edgePort;
   vlUrl = "http://${cfg.victoriaLogs.listenAddress}";
 
   targetsJson = pkgs.writeText "a16-vmagent-targets.json" (
@@ -75,6 +86,18 @@ in
       description = "Interfaces where openFirewall opens the A16's UDP ports.";
     };
 
+    tailscaleSources = mkOption {
+      type = with types; listOf str;
+      default = [ ];
+      example = [ "100.89.242.25" ];
+      description = ''
+        Tailscale addresses (the A16, an edge box such as lab-pi) that may
+        send heartbeats and netconsole and upload journals over tailscale0.
+        Only these sources: the rest of the tailnet stays closed. Needs
+        nftables on the host.
+      '';
+    };
+
     openFirewall = mkOption {
       type = types.bool;
       default = false;
@@ -95,6 +118,16 @@ in
           systemd-journal-remote on TCP lab.network.observer.journalPort
           (19533; 19532 is the host's own) for the A16's journal upload.
           Plain HTTP, unauthenticated, like the host's for the builder.
+        '';
+      };
+      edgePort = mkOption {
+        type = with types; nullOr port;
+        default = 19534;
+        description = ''
+          A second systemd-journal-remote, for an edge box's journal upload
+          (lab-pi on a travel LAN: the A16's serial, netconsole and
+          heartbeat as it received them), into its own directory and
+          VictoriaLogs uploader. null: none.
         '';
       };
       maxUse = mkOption {
@@ -293,9 +326,24 @@ in
           obs.heartbeatPort
           obs.netconsolePort
         ];
-        allowedTCPPorts = lib.optional cfg.journalRemote.enable obs.journalPort;
+        allowedTCPPorts = journalPorts;
       })
     );
+
+    networking.firewall.extraInputRules = mkIf (cfg.tailscaleSources != [ ]) ''
+      iifname "tailscale0" ip saddr { ${lib.concatStringsSep ", " cfg.tailscaleSources} } udp dport { ${toString obs.heartbeatPort}, ${toString obs.netconsolePort} } accept
+      ${lib.optionalString (journalPorts != [ ])
+        ''iifname "tailscale0" ip saddr { ${lib.concatStringsSep ", " cfg.tailscaleSources} } tcp dport { ${
+          lib.concatMapStringsSep ", " toString journalPorts
+        } } accept''
+      }
+    '';
+    assertions = [
+      {
+        assertion = cfg.tailscaleSources == [ ] || config.networking.nftables.enable;
+        message = "lab.a16Obs.tailscaleSources needs networking.nftables.enable";
+      }
+    ];
 
     environment.systemPackages = [ observer ];
     # The a16 CLI: the A16's hostname (journal and log queries) and its
@@ -304,7 +352,9 @@ in
       A16_HOSTNAME = cfg.a16Hostname;
     }
     // lib.optionalAttrs (cfg.vmagent.targets != [ ]) {
-      A16_HOSTS = lib.concatMapStringsSep " " (t: lib.head (lib.splitString ":" t.address)) cfg.vmagent.targets;
+      A16_HOSTS = lib.concatMapStringsSep " " (
+        t: lib.head (lib.splitString ":" t.address)
+      ) cfg.vmagent.targets;
       A16_HOST_NICS = lib.concatMapStringsSep " " (t: t.nic) cfg.vmagent.targets;
     };
 
@@ -341,6 +391,26 @@ in
           ...
         }:
         let
+          journalRemoteSvc = description: unit: dir: {
+            inherit description;
+            requires = [ "${unit}.socket" ];
+            after = [ "${unit}.socket" ];
+            serviceConfig = {
+              ExecStart = "${config.systemd.package}/lib/systemd/systemd-journal-remote --listen-http=-3 --output=${dir}/";
+              User = "a16-journal-remote";
+              # Its files: 0640 root-group systemd-journal (setgid
+              # directory), readable by the VictoriaLogs uploader and,
+              # through the host directory's default ACL, by a16-lab.
+              Group = "systemd-journal";
+              Restart = "on-failure";
+              RestartSec = 2;
+              NoNewPrivileges = true;
+              ProtectSystem = "strict";
+              ProtectHome = true;
+              PrivateTmp = true;
+              ReadWritePaths = [ dir ];
+            };
+          };
           svc = description: args: extra: {
             inherit description;
             wantedBy = [ "multi-user.target" ];
@@ -423,23 +493,13 @@ in
               serviceConfig.SupplementaryGroups = [ "a16-lab" ];
             };
 
-            a16-journal-remote = lib.mkIf cfg.journalRemote.enable {
-              description = "A16 journal receiver (systemd-journal-remote)";
-              requires = [ "a16-journal-remote.socket" ];
-              after = [ "a16-journal-remote.socket" ];
-              serviceConfig = {
-                ExecStart = "${config.systemd.package}/lib/systemd/systemd-journal-remote --listen-http=-3 --output=${remoteDir}/";
-                User = "a16-journal-remote";
-                Group = "systemd-journal";
-                Restart = "on-failure";
-                RestartSec = 2;
-                NoNewPrivileges = true;
-                ProtectSystem = "strict";
-                ProtectHome = true;
-                PrivateTmp = true;
-                ReadWritePaths = [ remoteDir ];
-              };
-            };
+            a16-journal-remote = lib.mkIf cfg.journalRemote.enable (
+              journalRemoteSvc "A16 journal receiver (systemd-journal-remote)" "a16-journal-remote" remoteDir
+            );
+            a16-journal-remote-edge = lib.mkIf edgeOn (
+              journalRemoteSvc "Edge box journal receiver (systemd-journal-remote)" "a16-journal-remote-edge"
+                edgeDir
+            );
 
             victorialogs = lib.mkIf cfg.victoriaLogs.enable {
               startLimitIntervalSec = 0;
@@ -472,6 +532,9 @@ in
               a16-vl-upload-a16 = lib.mkIf cfg.journalRemote.enable (
                 upload "A16 journal to VictoriaLogs" "--save-state=/var/lib/a16-vl-upload/a16.state --directory=${remoteDir}"
               );
+              a16-vl-upload-edge = lib.mkIf edgeOn (
+                upload "Edge box journal to VictoriaLogs" "--save-state=/var/lib/a16-vl-upload/edge.state --directory=${edgeDir}"
+              );
             }
           );
 
@@ -480,13 +543,20 @@ in
             wantedBy = [ "sockets.target" ];
             listenStreams = [ (toString obs.journalPort) ];
           };
+          systemd.sockets.a16-journal-remote-edge = lib.mkIf edgeOn {
+            description = "Edge box journal receiver socket";
+            wantedBy = [ "sockets.target" ];
+            listenStreams = [ (toString cfg.journalRemote.edgePort) ];
+          };
 
           users.users.a16-journal-remote = lib.mkIf cfg.journalRemote.enable {
             isSystemUser = true;
             group = "systemd-journal";
           };
 
-          systemd.tmpfiles.rules = lib.optional cfg.journalRemote.enable "d ${remoteDir} 2750 a16-journal-remote systemd-journal -";
+          systemd.tmpfiles.rules =
+            lib.optional cfg.journalRemote.enable "d ${remoteDir} 2750 a16-journal-remote systemd-journal -"
+            ++ lib.optional edgeOn "d ${edgeDir} 2750 a16-journal-remote systemd-journal -";
 
           environment.etc."systemd/journal-remote.conf" = lib.mkIf cfg.journalRemote.enable {
             text = ''

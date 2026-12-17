@@ -19,14 +19,22 @@ let
   observer = pkgs.callPackage ../../pkgs/a16-observer { };
   telemetry = "${observer}/bin/a16-telemetry";
   target = "${obs.address}:${toString obs.heartbeatPort}";
-  hbArgs = lib.escapeShellArgs [
-    "--target"
-    target
-    "--interval"
-    (toString zb.heartbeat.interval)
-    "--temp-re"
-    cfg.heartbeat.tempZones
-  ];
+  hbArgs = lib.escapeShellArgs (
+    lib.concatMap (t: [
+      "--target"
+      t
+    ]) ([ target ] ++ cfg.heartbeat.extraTargets)
+    ++ lib.concatMap (t: [
+      "--on-link-target"
+      t
+    ]) cfg.heartbeat.onLinkTargets
+    ++ [
+      "--interval"
+      (toString zb.heartbeat.interval)
+      "--temp-re"
+      cfg.heartbeat.tempZones
+    ]
+  );
   textfileDir = "/run/a16-metrics";
 in
 {
@@ -53,6 +61,26 @@ in
       type = types.str;
       default = "15s";
       description = "How often the textfile collector runs (timers don't wake the A16 from s2idle).";
+    };
+
+    heartbeat.extraTargets = mkOption {
+      type = with types; listOf str;
+      default = [ ];
+      description = "More HOST:PORT heartbeat sinks, always sent to.";
+    };
+
+    heartbeat.onLinkTargets = mkOption {
+      type = with types; listOf str;
+      default = [ ];
+      example = [ "192.168.86.77:7777" ];
+      description = "HOST:PORT heartbeat sinks sent to only while directly connected (an edge box on a LAN away from home).";
+    };
+
+    scrapers = mkOption {
+      type = with types; listOf str;
+      default = [ obs.address ];
+      defaultText = lib.literalExpression "[ config.lab.network.observer.address ]";
+      description = "Source addresses allowed to scrape node_exporter on lanInterfaces (add the observer's Tailscale address and tailscale0 to scrape from away).";
     };
 
     heartbeat.tempZones = mkOption {
@@ -101,13 +129,15 @@ in
 
     networking.firewall.extraCommands = mkIf (!config.networking.nftables.enable) (
       lib.concatMapStrings (i: ''
-        iptables -A nixos-fw -i ${i} -s ${obs.address} -p tcp --dport ${toString cfg.nodeExporterPort} -j nixos-fw-accept
+        ${lib.concatMapStrings (a: ''
+          iptables -A nixos-fw -i ${i} -s ${a} -p tcp --dport ${toString cfg.nodeExporterPort} -j nixos-fw-accept
+        '') cfg.scrapers}
       '') cfg.lanInterfaces
     );
     networking.firewall.extraInputRules = mkIf config.networking.nftables.enable ''
       iifname { ${
         lib.concatMapStringsSep ", " (i: ''"${lib.replaceStrings [ "+" ] [ "*" ] i}"'') cfg.lanInterfaces
-      } } ip saddr ${obs.address} tcp dport ${toString cfg.nodeExporterPort} accept
+      } } ip saddr { ${lib.concatStringsSep ", " cfg.scrapers} } tcp dport ${toString cfg.nodeExporterPort} accept
     '';
 
     systemd.tmpfiles.rules = [

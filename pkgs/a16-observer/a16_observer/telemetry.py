@@ -182,12 +182,25 @@ def send(sock: socket.socket, targets, data: bytes) -> int:
     return ok
 
 
+def heartbeat_targets(args) -> list:
+    """--target always; --on-link-target only while it is on a directly
+    connected subnet (an edge box on the LAN away from home: never sent
+    through a gateway)."""
+    return [parse_target(t) for t in args.target] + [
+        (h, p) for h, p in (parse_target(t) for t in args.on_link_target) if on_link_route(h)
+    ]
+
+
 def cmd_heartbeat(args) -> None:
     src = HeartbeatSource(args.root, args.temp_re, args.state_file, args.interval, args.battery_every)
-    targets = [parse_target(t) for t in args.target]
+    targets = heartbeat_targets(args)
+    checked = time.monotonic()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     while True:
         t0 = time.monotonic()
+        if args.on_link_target and t0 - checked >= 30:
+            targets = heartbeat_targets(args)
+            checked = t0
         send(sock, targets, src.payload().encode())
         time.sleep(max(0.05, args.interval - (time.monotonic() - t0)))
 
@@ -201,7 +214,7 @@ def cmd_mark_sleep(args) -> None:
     os.replace(args.state_file + ".tmp", args.state_file)
     src = HeartbeatSource(args.root, args.temp_re, args.state_file, args.interval, 1)
     line = src.payload(state=state, now=now)
-    targets = [parse_target(t) for t in args.target]
+    targets = heartbeat_targets(args)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     # Twice: one datagram can be lost while the NIC is busy; the sink only
     # logs the state change once.
@@ -815,6 +828,12 @@ def resolve_route(remote: str) -> dict | None:
     return {"dev": r[0]["dev"], "src": r[0].get("prefsrc"), "nexthop": r[0].get("gateway", remote)}
 
 
+def on_link_route(remote: str) -> dict | None:
+    """The route to `remote` if it is directly connected (no gateway)."""
+    r = resolve_route(remote)
+    return r if r is not None and r["nexthop"] == remote else None
+
+
 def resolve_mac(ip: str, dev: str) -> str | None:
     """The next hop's MAC (netconsole sends raw frames; it would broadcast
     without one). One ping fills the neighbour table if needed."""
@@ -958,8 +977,27 @@ def cmd_netconsole(args) -> int:
     if not os.path.isdir(nc):
         j.send(f"{nc} missing (netconsole module not loaded or CONFIG_NETCONSOLE_DYNAMIC off)", WARNING)
         return 1
-    remote, port = parse_target(args.target)
-    route = resolve_route(remote)
+    if len(args.target) > 1 or args.on_link:
+        # Several sinks (juicy-j at home, an edge box away): the first one
+        # that is directly connected through an allowed device.
+        for cand in args.target:
+            remote, port = parse_target(cand)
+            route = resolve_route(remote)
+            if route is None or not re.fullmatch(args.dev_re, route["dev"]):
+                continue
+            if args.on_link and route["nexthop"] != remote:
+                continue
+            break
+        else:
+            names = ", ".join(args.target)
+            if os.path.isdir(t) and nc_disable(t):
+                j.send(f"no target on-link via {args.dev_re} ({names}); netconsole disabled", NOTICE)
+            else:
+                print(f"no target on-link via {args.dev_re} ({names}); not attaching")
+            return 0
+    else:
+        remote, port = parse_target(args.target[0])
+        route = resolve_route(remote)
     if route is None:
         if os.path.isdir(t) and nc_disable(t):
             j.send(f"no route to {remote}; netconsole target disabled", NOTICE)
@@ -1080,6 +1118,8 @@ def main(argv=None) -> None:
 
     def hb_args(p):
         p.add_argument("--target", action="append", default=[], help="HOST:PORT (repeatable)")
+        p.add_argument("--on-link-target", action="append", default=[],
+                       help="HOST:PORT, sent to only while directly connected (repeatable)")
         p.add_argument("--interval", type=float, default=1.0)
         p.add_argument("--temp-re", default=DEFAULT_TEMP_RE)
         p.add_argument("--state-file", default=STATE_FILE)
@@ -1097,7 +1137,10 @@ def main(argv=None) -> None:
     p.add_argument("--dir", default="/var/lib/a16/boots")
     p = sub.add_parser("netconsole", help="attach/detach the configfs netconsole target")
     p.add_argument("action", choices=["attach", "detach"])
-    p.add_argument("--target", required=True, help="REMOTE_IP:PORT")
+    p.add_argument("--target", action="append", required=True,
+                   help="REMOTE_IP:PORT (repeatable: the first usable one wins)")
+    p.add_argument("--on-link", action="store_true",
+                   help="only targets on a directly connected subnet (no gateway)")
     p.add_argument("--name", default="a16", help="configfs target name")
     p.add_argument("--dev-re", default="enu.*", help="devices netconsole may use (full match)")
     p.add_argument("--local-port", type=int, default=6665)

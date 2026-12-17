@@ -21,16 +21,21 @@ def test_terms_and_logsql():
     assert t == [
         [("SYSLOG_IDENTIFIER", "a16-serial")],
         [("SYSLOG_IDENTIFIER", "a16-mark")],
+        [("_HOSTNAME", "earl"), ("_TRANSPORT", "kernel")],
         [("_HOSTNAME", "zenbook-a16"), ("_TRANSPORT", "kernel")],
     ]
     f = cli.logsql_filter(t, grep="panic")
     assert f == (
         '((SYSLOG_IDENTIFIER:="a16-serial") or (SYSLOG_IDENTIFIER:="a16-mark") or '
-        '(_HOSTNAME:="zenbook-a16" _TRANSPORT:="kernel")) _msg:~"(?i)panic"'
+        '(_HOSTNAME:="earl" _TRANSPORT:="kernel") or (_HOSTNAME:="zenbook-a16" _TRANSPORT:="kernel")) '
+        '_msg:~"(?i)panic"'
     )
     assert cli.logsql_filter([[("A", 'q"x')]], grep="GLYMUR-PON") == '((A:="q\\"x")) _msg:~"GLYMUR-PON"'
     assert cli.logsql_query(t[:1], lines=5).endswith("| sort by (_time desc) | limit 5")
-    assert cli.source_terms("a16:NetworkManager") == [[("_HOSTNAME", "zenbook-a16"), ("SYSLOG_IDENTIFIER", "NetworkManager")]]
+    assert cli.source_terms("a16:NetworkManager") == [
+        [("_HOSTNAME", "earl"), ("SYSLOG_IDENTIFIER", "NetworkManager")],
+        [("_HOSTNAME", "zenbook-a16"), ("SYSLOG_IDENTIFIER", "NetworkManager")],
+    ]
     assert cli.source_terms("boot") == [[("MESSAGE_ID", PON_MESSAGE_ID)]]
 
 
@@ -39,7 +44,10 @@ def test_journal_cmd(tmp_path, monkeypatch):
     cmd = cli.journal_cmd(cli.terms_for(["serial", "kernel"]), since=100.0, lines=3, grep="x")
     assert cmd[:3] == ["journalctl", "-D", str(tmp_path)]
     assert cmd[cmd.index("--since") + 1] == "@100.000000"
-    assert cmd[-4:] == ["SYSLOG_IDENTIFIER=a16-serial", "+", "_HOSTNAME=zenbook-a16", "_TRANSPORT=kernel"]
+    assert cmd[-7:] == [
+        "SYSLOG_IDENTIFIER=a16-serial", "+", "_HOSTNAME=earl", "_TRANSPORT=kernel",
+        "+", "_HOSTNAME=zenbook-a16", "_TRANSPORT=kernel",
+    ]
     assert "-a" in cmd and "-g" in cmd
 
 
@@ -64,6 +72,15 @@ def test_rfc3339_us():
 def test_fmt_entry_a16_journal():
     e = {"__REALTIME_TIMESTAMP": "0", "MESSAGE": "usb 1-1: new device", "SYSLOG_IDENTIFIER": "kernel", "_HOSTNAME": "zenbook-a16"}
     assert " a16/kernel " in cli.fmt_entry(e)
+    assert " a16/kernel " in cli.fmt_entry(dict(e, _HOSTNAME="earl"))
+
+
+def test_hostnames(monkeypatch):
+    # Default: earl (the A16's everyday NixOS) and zenbook-a16 (the testbed).
+    assert cli.host_filter() == '_HOSTNAME:in("earl","zenbook-a16")'
+    monkeypatch.setattr(cli, "A16_HOSTS_NAMES", ["zenbook-a16"])
+    assert cli.host_filter() == '_HOSTNAME:="zenbook-a16"'
+    assert cli.source_terms("journal") == [[("_HOSTNAME", "zenbook-a16")]]
 
 
 class FakeVL(http.server.BaseHTTPRequestHandler):
@@ -233,3 +250,16 @@ def test_pstore_from_journal(monkeypatch, capsys):
         cli.main(["pstore", "1792815680"])
     out = capsys.readouterr().out
     assert out.startswith("== pstore record 1792815680 (found at boot f392f8e4") and "Oops#1 Part1\nline\n" in out
+
+
+def test_edge_box_lines():
+    # lab-pi (an edge box on a travel LAN) runs the same sinks: its serial,
+    # netconsole and heartbeat lines are in those sources, tagged with the
+    # host; its other lines are --source edge, never the A16's journal.
+    e = {"__REALTIME_TIMESTAMP": "0", "MESSAGE": "[  1.0] hello", "SYSLOG_IDENTIFIER": "a16-serial", "_HOSTNAME": "lab-pi"}
+    assert " serial@lab-pi " in cli.fmt_entry(e)
+    assert " serial " in cli.fmt_entry(dict(e, _HOSTNAME="a16-obs"))
+    assert " tailscaled@lab-pi " in cli.fmt_entry(dict(e, SYSLOG_IDENTIFIER="tailscaled"))
+    assert cli.source_terms("serial") == [[("SYSLOG_IDENTIFIER", "a16-serial")]]
+    assert cli.source_terms("edge") == [[("_HOSTNAME", "lab-pi")]]
+    assert [("_HOSTNAME", "lab-pi")] not in cli.terms_for(["journal", "kernel"])

@@ -304,3 +304,60 @@ def test_redflags_counter(tree, tmp_path):
     t.main(args)
     assert 'a16_redflag_total{id="swr-bus-clash",severity="crit",subsystem="audio"} 2' in open(out).read().splitlines()
     assert json.load(open(state))["boot_id"] == "another-boot"
+
+
+def _routes(table):
+    """resolve_route stand-in: {remote: (dev, gateway or None)}."""
+
+    def route(remote):
+        if remote not in table:
+            return None
+        dev, gw = table[remote]
+        return {"dev": dev, "src": "192.0.2.9", "nexthop": gw or remote}
+
+    return route
+
+
+def test_heartbeat_on_link_targets(monkeypatch):
+    monkeypatch.setattr(t, "resolve_route", _routes({
+        "192.168.86.77": ("enu1", None),
+        "10.1.1.77": ("enu1", "192.168.86.1"),
+    }))
+    ap = t.argparse.Namespace(
+        target=["100.115.165.14:7777"],
+        on_link_target=["192.168.86.77:7777", "10.1.1.77:7777"],
+    )
+    assert t.heartbeat_targets(ap) == [("100.115.165.14", 7777), ("192.168.86.77", 7777)]
+
+
+def test_netconsole_picks_on_link_target(tmp_path, monkeypatch):
+    # Away from home: juicy-j is behind the gateway (or tailscale0), the
+    # edge box is on the USB NIC's subnet.
+    monkeypatch.setattr(t, "resolve_route", _routes({
+        "10.1.1.20": ("enu1", "192.168.86.1"),
+        "192.168.86.77": ("enu1", None),
+    }))
+    monkeypatch.setattr(t, "resolve_mac", lambda ip, dev: "2c:cf:67:73:98:bf")
+    seen = {}
+    monkeypatch.setattr(t, "nc_configure", lambda tdir, want, boot, rel: seen.update(want))
+    (tmp_path / "sys/kernel/config/netconsole").mkdir(parents=True)
+    (tmp_path / "proc/sys/kernel/random").mkdir(parents=True)
+    (tmp_path / "proc/sys/kernel/random/boot_id").write_text("b\n")
+    rc = t.main(["--root", str(tmp_path), "netconsole", "attach", "--on-link",
+                 "--target", "10.1.1.20:6667", "--target", "192.168.86.77:6667", "--no-release"])
+    assert rc in (0, None)
+    assert seen["remote_ip"] == "192.168.86.77" and seen["dev_name"] == "enu1"
+
+
+def test_netconsole_no_on_link_target(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(t, "resolve_route", _routes({
+        "10.1.1.20": ("tailscale0", None),
+        "192.168.86.77": ("wlan0", None),
+    }))
+    called = []
+    monkeypatch.setattr(t, "nc_configure", lambda *a: called.append(a))
+    (tmp_path / "sys/kernel/config/netconsole").mkdir(parents=True)
+    t.main(["--root", str(tmp_path), "netconsole", "attach", "--on-link",
+            "--target", "10.1.1.20:6667", "--target", "192.168.86.77:6667"])
+    assert not called
+    assert "not attaching" in capsys.readouterr().out

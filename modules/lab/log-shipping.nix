@@ -20,12 +20,15 @@ let
   observer = pkgs.callPackage ../../pkgs/a16-observer { };
   telemetry = "${observer}/bin/a16-telemetry";
   ncArgs = lib.escapeShellArgs (
-    [
+    lib.concatMap (t: [
       "--target"
-      "${obs.address}:${toString obs.netconsolePort}"
+      t
+    ]) cfg.netconsole.targets
+    ++ [
       "--dev-re"
       cfg.netconsole.devices
     ]
+    ++ lib.optional cfg.netconsole.onLink "--on-link"
     ++ lib.optional cfg.netconsole.replay "--replay"
   );
 in
@@ -41,15 +44,38 @@ in
       description = "journald SyncIntervalSec= (null: journald's default, 5 min).";
     };
 
-    journalUpload.enable = mkOption {
-      type = types.bool;
-      default = true;
+    journalUpload = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+      };
+      url = mkOption {
+        type = types.str;
+        default = "http://${obs.address}:${toString obs.journalPort}";
+        defaultText = lib.literalExpression ''"http://''${observer.address}:''${observer.journalPort}"'';
+        description = "systemd-journal-upload URL (e.g. the observer's Tailscale address, to work away from its LAN).";
+      };
     };
 
     netconsole = {
       enable = mkOption {
         type = types.bool;
         default = true;
+      };
+      targets = mkOption {
+        type = with types; listOf str;
+        default = [ "${obs.address}:${toString obs.netconsolePort}" ];
+        defaultText = lib.literalExpression ''[ "''${observer.address}:''${observer.netconsolePort}" ]'';
+        description = ''
+          IP:PORT sinks in order of preference; the first one routed through
+          an allowed device (and, with onLink, directly connected) is used.
+          E.g. the observer on the home LAN, then an edge box on another LAN.
+        '';
+      };
+      onLink = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Only use targets on a directly connected subnet, never through a gateway.";
       };
       devices = mkOption {
         type = types.str;
@@ -86,7 +112,7 @@ in
     (mkIf cfg.journalUpload.enable {
       services.journald.upload = {
         enable = true;
-        settings.Upload.URL = "http://${obs.address}:${toString obs.journalPort}";
+        settings.Upload.URL = cfg.journalUpload.url;
       };
       systemd.services.systemd-journal-upload = {
         startLimitIntervalSec = 0;

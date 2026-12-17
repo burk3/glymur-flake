@@ -6,7 +6,9 @@ Reads (no lease needed):
                                  merged timeline: serial, heartbeat events,
                                  netconsole, marks, serial input; -k adds the
                                  A16 kernel log, --source journal the whole
-                                 uploaded A16 journal. VictoriaLogs (LogsQL)
+                                 uploaded A16 journal, --source edge the edge
+                                 box's (lab-pi). Lines an edge box captured
+                                 are tagged, e.g. serial@lab-pi. VictoriaLogs (LogsQL)
                                  when it answers, else journalctl; -f always
                                  follows the journal files
   a16 redflags [--since T|--boot [ID]] [--sev warn] [-l]
@@ -40,7 +42,9 @@ Changes the A16 (hold the a16 lease, LAB_LEASE_HOLDER=<you>):
 
 Environment: A16_OBS_RUN (/run/a16-obs), A16_OBS_JOURNAL (/var/lib/a16-obs/journal),
 A16_VM_URL (http://127.0.0.1:8428), A16_VL_URL (http://127.0.0.1:9428),
-A16_LOG_BACKEND (auto|vl|journal), A16_HOSTNAME (zenbook-a16), A16_PON_REF,
+A16_LOG_BACKEND (auto|vl|journal), A16_HOSTNAME (earl,zenbook-a16: the A16's
+journal hostnames, comma-separated), A16_EDGE_HOSTNAME (lab-pi: edge boxes
+that capture serial/netconsole/heartbeats away from home), A16_PON_REF,
 A16_HOSTS (the A16's USB NIC and Wi-Fi addresses), A16_SSH_USER (root).
 """
 
@@ -69,7 +73,13 @@ JOURNAL = os.environ.get("A16_OBS_JOURNAL", "/var/lib/a16-obs/journal")
 VM = os.environ.get("A16_VM_URL", "http://127.0.0.1:8428").rstrip("/")
 VL = os.environ.get("A16_VL_URL", "http://127.0.0.1:9428").rstrip("/")
 BACKEND = os.environ.get("A16_LOG_BACKEND", "auto")  # auto | vl | journal
-A16_HOST = os.environ.get("A16_HOSTNAME", "zenbook-a16")
+# The A16's journal _HOSTNAME: earl (its everyday NixOS) and zenbook-a16 (the
+# bring-up testbed config). Every A16 journal filter matches any of them.
+A16_HOSTS_NAMES = [h for h in re.split(r"[,\s]+", os.environ.get("A16_HOSTNAME", "earl,zenbook-a16")) if h]
+# Edge boxes (lab-pi on a travel LAN) run the same serial/netconsole/heartbeat
+# sinks and upload their journal: those sources include their lines, tagged
+# with the host; their other lines are `--source edge`, never the A16's.
+EDGE_HOSTS = [h for h in re.split(r"[,\s]+", os.environ.get("A16_EDGE_HOSTNAME", "lab-pi")) if h]
 HOSTS = os.environ.get("A16_HOSTS", "").split()
 NICS = dict(zip(HOSTS, os.environ.get("A16_HOST_NICS", "usb wifi").split()))
 SSH_USER = os.environ.get("A16_SSH_USER", "root")
@@ -139,16 +149,25 @@ def source_terms(name: str) -> list[list[tuple[str, str]]]:
     if name in SOURCES:
         return [[("SYSLOG_IDENTIFIER", SOURCES[name])]]
     if name == "journal":
-        return [[("_HOSTNAME", A16_HOST)]]
+        return [[("_HOSTNAME", h)] for h in A16_HOSTS_NAMES]
     if name == "kernel":
-        return [[("_HOSTNAME", A16_HOST), ("_TRANSPORT", "kernel")]]
+        return [[("_HOSTNAME", h), ("_TRANSPORT", "kernel")] for h in A16_HOSTS_NAMES]
+    if name == "edge":
+        return [[("_HOSTNAME", h)] for h in EDGE_HOSTS]
     if name == "boot":
         return [[("MESSAGE_ID", PON_MESSAGE_ID)]]
     if name == "pstore":
         return [[("MESSAGE_ID", PSTORE_MESSAGE_ID)]]
     if name.startswith("a16:"):
-        return [[("_HOSTNAME", A16_HOST), ("SYSLOG_IDENTIFIER", name[4:])]]
+        return [[("_HOSTNAME", h), ("SYSLOG_IDENTIFIER", name[4:])] for h in A16_HOSTS_NAMES]
     return [[("SYSLOG_IDENTIFIER", name)]]
+
+
+def host_filter() -> str:
+    """LogsQL filter for the A16's journal hostnames."""
+    if len(A16_HOSTS_NAMES) == 1:
+        return f"_HOSTNAME:={json.dumps(A16_HOSTS_NAMES[0])}"
+    return "_HOSTNAME:in(" + ",".join(json.dumps(h) for h in A16_HOSTS_NAMES) + ")"
 
 
 def terms_for(sources: list[str]) -> list[list[tuple[str, str]]]:
@@ -350,8 +369,11 @@ def fmt_entry(e: dict, show_source=True) -> str:
     ts = time.strftime("%m-%d %H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}"
     msg = field(e, "MESSAGE", "")
     ident = field(e, "SYSLOG_IDENTIFIER", "?")
-    if e.get("_HOSTNAME") == A16_HOST and ident not in TAG:
+    host = e.get("_HOSTNAME")
+    if host in A16_HOSTS_NAMES and ident not in TAG:
         src = f"a16/{ident}"
+    elif host in EDGE_HOSTS:
+        src = f"{TAG.get(ident, ident)}@{host}"
     else:
         src = TAG.get(ident, ident)
     extra = ""
@@ -473,7 +495,7 @@ def boot_window(boot: str | None) -> tuple[float | None, float | None, str | Non
         if hb and hb.get("uptime") is not None:
             return float(hb["t"]) - float(hb["uptime"]) - 5, None, hb.get("boot_id")
         boot = None
-    q = f"_HOSTNAME:={json.dumps(A16_HOST)} _TRANSPORT:=kernel"
+    q = f"{host_filter()} _TRANSPORT:=kernel"
     if boot:
         q += f" _BOOT_ID:{norm_id(boot)}*"
     q += " | stats by (_BOOT_ID) min(_time) first, max(_time) last | sort by (last desc) | limit 1"
@@ -597,7 +619,7 @@ def status_redflags(timeout: float = 5.0) -> dict | None:
     since = float(hb["t"]) - float(hb["uptime"]) - 5
     bid = norm_id(hb.get("boot_id"))
     q = (
-        f"_HOSTNAME:={json.dumps(A16_HOST)} _TRANSPORT:=kernel _BOOT_ID:={json.dumps(bid)} "
+        f"{host_filter()} _TRANSPORT:=kernel _BOOT_ID:={json.dumps(bid)} "
         f"_msg:~{json.dumps(rf.combined_regex('info'))} | stats by (_msg) count() n"
     )
     try:
@@ -1205,7 +1227,7 @@ def main(argv=None) -> None:
     p.add_argument("-k", "--kernel", action="store_true", help="add the A16 kernel log (journal upload) to the sources")
     p.add_argument(
         "--source",
-        help="comma list of " + ",".join(SOURCES) + ",journal (whole A16 journal),kernel,boot,pstore,a16:IDENT",
+        help="comma list of " + ",".join(SOURCES) + ",journal (whole A16 journal),kernel,edge (edge box journal),boot,pstore,a16:IDENT",
     )
     p.add_argument("--backend", choices=["auto", "vl", "journal"], help="VictoriaLogs or journalctl (default auto)")
     p.set_defaults(fn=cmd_log)
