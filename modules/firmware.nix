@@ -202,17 +202,17 @@ in
       };
       name = mkOption {
         type = types.str;
-        default = "SOCPackage_forWebSite_Qualcomm_Z_V1.312.4500.0_50616.exe";
+        default = "SOCPackage_forWebSite_Qualcomm_Z_V1.314.4500.0_53534.exe";
         description = "File name of ASUS's Qualcomm BSP package (as downloaded).";
       };
       url = mkOption {
         type = types.str;
-        default = "https://dlcdnets.asus.com/pub/ASUS/nb/Image/Driver/DriverPackage/50616/SOCPackage_forWebSite_Qualcomm_Z_V1.312.4500.0_50616.exe?model=UX3607OA";
+        default = "https://dlcdnets.asus.com/pub/ASUS/nb/Image/Driver/DriverPackage/53534/SOCPackage_forWebSite_Qualcomm_Z_V1.314.4500.0_53534.exe?model=UX3607OA";
         description = "Download URL of the BSP package (ASUS's UX3607OA support page link).";
       };
       sha256 = mkOption {
         type = types.str;
-        default = "e8f2389ac5d4dfd30a1a8481ec3c1e282f24baea2898414351d0b6eb1fa8a0b3";
+        default = "7a3b40566f6452349b13cd35ca9679c8ebbf902ad3354bd75e4b50cc599b2ed3";
         description = "sha256 of the BSP package (hex).";
       };
     };

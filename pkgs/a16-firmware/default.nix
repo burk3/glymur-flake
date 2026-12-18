@@ -11,9 +11,9 @@
   runCommand,
   wifiBoardImage ? "QualcommBSP/WIFI_BT/qcwlancol8480/bdwlan_qcc2072_1p0_ncm820A.elf",
   bsp ? {
-    name = "SOCPackage_forWebSite_Qualcomm_Z_V1.312.4500.0_50616.exe";
-    url = "https://dlcdnets.asus.com/pub/ASUS/nb/Image/Driver/DriverPackage/50616/SOCPackage_forWebSite_Qualcomm_Z_V1.312.4500.0_50616.exe?model=UX3607OA";
-    sha256 = "e8f2389ac5d4dfd30a1a8481ec3c1e282f24baea2898414351d0b6eb1fa8a0b3";
+    name = "SOCPackage_forWebSite_Qualcomm_Z_V1.314.4500.0_53534.exe";
+    url = "https://dlcdnets.asus.com/pub/ASUS/nb/Image/Driver/DriverPackage/53534/SOCPackage_forWebSite_Qualcomm_Z_V1.314.4500.0_53534.exe?model=UX3607OA";
+    sha256 = "7a3b40566f6452349b13cd35ca9679c8ebbf902ad3354bd75e4b50cc599b2ed3";
   },
   speakerDsp ? null,
 }:
