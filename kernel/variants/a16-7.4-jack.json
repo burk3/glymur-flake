@@ -1,8 +1,8 @@
 {
-  "version": "7.4.0-rc7",
+  "version": "7.4.0",
   "src": {
-    "hash": "sha256-m++f7QGJ6zVvYhSEDHlhMykjsPVdGPC/Gbrig4JHxlk=",
-    "url": "https://git.kernel.org/torvalds/t/linux-7.4-rc7.tar.gz"
+    "hash": "sha256-rtoKXWwzS0pGB7WWTVugHdR+Jg78olI8S15EK4oiJdA=",
+    "url": "https://git.kernel.org/torvalds/t/linux-7.4.tar.gz"
   },
   "configFile": "kernel/rc5-qcom-bridge-20261018/config",
   "config": {
